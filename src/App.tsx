@@ -9,6 +9,7 @@ import {
   Search,
   Undo2,
   Unlock,
+  UploadCloud,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -179,6 +180,12 @@ export default function App() {
         setRemotePrefsExist(exists);
         if (exists) {
           setPreferences(prefs);
+        } else {
+          savePreferencesToFirestore(uid, prefs, false)
+            .then(() => setRemotePrefsExist(true))
+            .catch(() => {
+              // Ignore if write fails
+            });
         }
       })
       .catch(() => {
@@ -587,8 +594,15 @@ export default function App() {
     setNotice(null);
     try {
       await signInWithPopup(auth, googleProvider);
-    } catch {
-      setNotice('ไม่สามารถเข้าสู่ระบบด้วย Google ได้ กรุณาลองใหม่อีกครั้ง');
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      if (code === 'auth/unauthorized-domain') {
+        setNotice(
+          `โดเมน ${window.location.hostname} ยังไม่ได้รับอนุญาตใน Firebase Authentication (Authorized domains)`
+        );
+      } else {
+        setNotice('ไม่สามารถเข้าสู่ระบบด้วย Google ได้ กรุณาลองใหม่อีกครั้ง');
+      }
     }
   };
 
@@ -609,9 +623,13 @@ export default function App() {
     setNotice(null);
     try {
       const count = await syncLocalEventsToFirestore(uid, localEvents);
+      if (!remotePrefsExist) {
+        await savePreferencesToFirestore(uid, preferences, false).catch(() => {});
+        setRemotePrefsExist(true);
+      }
       setLocalEvents([]);
       saveLocalEvents([]);
-      setNotice(`นำเข้า ${count} กิจกรรมขึ้นบัญชีคลาวด์เรียบร้อยแล้ว`);
+      setNotice(`นำเข้า ${count} กิจกรรมขึ้นฐานข้อมูลคลาวด์เรียบร้อยแล้ว สามารถเปิดซิงค์กับเครื่องอื่นได้ทันที`);
     } catch {
       setNotice('ไม่สามารถนำเข้าข้อมูลได้ กรุณาลองใหม่');
     } finally {
@@ -850,6 +868,24 @@ export default function App() {
             </button>
           </div>
         </header>
+
+        {/* Pending Cloud Sync Banner */}
+        {user && !cloudLoading && localEvents.length > 0 && (
+          <div className="px-6 py-2 bg-emerald-50 dark:bg-emerald-950/50 border-b border-emerald-200 dark:border-emerald-800 flex items-center justify-between gap-3 text-xs font-medium text-emerald-900 dark:text-emerald-200">
+            <span className="truncate">
+              พบกิจกรรมที่บันทึกไว้ในเครื่องนี้ {localEvents.length} รายการ (ยังไม่ได้ซิงค์ขึ้นฐานข้อมูล)
+            </span>
+            <button
+              type="button"
+              onClick={handleSyncLocalToCloud}
+              disabled={isSyncingLocal}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-semibold whitespace-nowrap shrink-0 disabled:opacity-60"
+            >
+              <UploadCloud className="w-3.5 h-3.5" />
+              <span>{isSyncingLocal ? 'กำลังซิงค์...' : 'ซิงค์ขึ้นคลาวด์ทันที'}</span>
+            </button>
+          </div>
+        )}
 
         {/* Feedback & Undo Banner */}
         {notice && (

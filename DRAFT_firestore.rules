@@ -199,7 +199,7 @@ service cloud.firestore {
       allow get: if isValidId(userId)
         && isValidId(eventId)
         && isOwner(userId)
-        && existing().ownerId == request.auth.uid;
+        && (resource == null || existing().ownerId == request.auth.uid);
 
       allow list: if isValidId(userId)
         && isOwner(userId)
@@ -251,7 +251,7 @@ service cloud.firestore {
       allow get: if isValidId(userId)
         && prefId == 'settings'
         && isOwner(userId)
-        && existing().ownerId == request.auth.uid;
+        && (resource == null || existing().ownerId == request.auth.uid);
 
       allow list: if false;
 
