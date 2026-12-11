@@ -1,0 +1,290 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared hardened primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidDateString(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidTimeString(val) {
+      return val is string && val.size() == 5 && val.matches('^\\d{2}:\\d{2}$');
+    }
+
+    function isValidImageItem(val) {
+      return val is string
+        && val.size() <= 60000
+        && val.matches('^data:image/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$');
+    }
+
+    function isValidImageList(imgs) {
+      return imgs is list
+        && imgs.size() <= 6
+        && (imgs.size() < 1 || isValidImageItem(imgs[0]))
+        && (imgs.size() < 2 || isValidImageItem(imgs[1]))
+        && (imgs.size() < 3 || isValidImageItem(imgs[2]))
+        && (imgs.size() < 4 || isValidImageItem(imgs[3]))
+        && (imgs.size() < 5 || isValidImageItem(imgs[4]))
+        && (imgs.size() < 6 || isValidImageItem(imgs[5]));
+    }
+
+    function isValidHttpUrl(val) {
+      return val is string
+        && val.size() >= 8
+        && val.size() <= 500
+        && val.matches('^https?://[^\\s]+$');
+    }
+
+    function isValidEventLinkList(links) {
+      return links is list
+        && links.size() <= 6
+        && (links.size() < 1 || isValidHttpUrl(links[0]))
+        && (links.size() < 2 || isValidHttpUrl(links[1]))
+        && (links.size() < 3 || isValidHttpUrl(links[2]))
+        && (links.size() < 4 || isValidHttpUrl(links[3]))
+        && (links.size() < 5 || isValidHttpUrl(links[4]))
+        && (links.size() < 6 || isValidHttpUrl(links[5]));
+    }
+
+    function isValidQuickLinkItem(item) {
+      return item is map
+        && item.keys().hasAll(['label', 'url'])
+        && item.keys().hasOnly(['label', 'url'])
+        && item.label is string
+        && item.label.size() <= 80
+        && isValidHttpUrl(item.url);
+    }
+
+    function isValidQuickLinkList(links) {
+      return links is list
+        && links.size() <= 12
+        && (links.size() < 1 || isValidQuickLinkItem(links[0]))
+        && (links.size() < 2 || isValidQuickLinkItem(links[1]))
+        && (links.size() < 3 || isValidQuickLinkItem(links[2]))
+        && (links.size() < 4 || isValidQuickLinkItem(links[3]))
+        && (links.size() < 5 || isValidQuickLinkItem(links[4]))
+        && (links.size() < 6 || isValidQuickLinkItem(links[5]))
+        && (links.size() < 7 || isValidQuickLinkItem(links[6]))
+        && (links.size() < 8 || isValidQuickLinkItem(links[7]))
+        && (links.size() < 9 || isValidQuickLinkItem(links[8]))
+        && (links.size() < 10 || isValidQuickLinkItem(links[9]))
+        && (links.size() < 11 || isValidQuickLinkItem(links[10]))
+        && (links.size() < 12 || isValidQuickLinkItem(links[11]));
+    }
+
+    function isValidCalendarEvent(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'title',
+          'category',
+          'cellColor',
+          'images',
+          'startDate',
+          'endDate',
+          'allDay',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'title',
+          'description',
+          'location',
+          'links',
+          'category',
+          'cellColor',
+          'images',
+          'startDate',
+          'endDate',
+          'allDay',
+          'startTime',
+          'endTime',
+          'reminderMinutes',
+          'isLocked',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 160
+        && (!('description' in data) || (data.description is string && data.description.size() <= 2000))
+        && (!('location' in data) || (data.location is string && data.location.size() <= 300))
+        && (!('links' in data) || isValidEventLinkList(data.links))
+        && data.category is string
+        && data.category in ['work', 'personal', 'family', 'health']
+        && data.cellColor is string
+        && data.cellColor in ['default', 'cyan', 'midnight', 'amber', 'rose', 'emerald', 'violet']
+        && isValidImageList(data.images)
+        && isValidDateString(data.startDate)
+        && isValidDateString(data.endDate)
+        && data.allDay is bool
+        && (
+          data.allDay == true
+            ? (!('startTime' in data) || isValidTimeString(data.startTime))
+              && (!('endTime' in data) || isValidTimeString(data.endTime))
+            : ('startTime' in data && isValidTimeString(data.startTime)
+              && 'endTime' in data && isValidTimeString(data.endTime))
+        )
+        && (!('reminderMinutes' in data) || (data.reminderMinutes is int && data.reminderMinutes in [0, 10, 30, 60, 1440]))
+        && (!('isLocked' in data) || data.isLocked is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPreferences(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'weekStartsOn',
+          'useBuddhistEra',
+          'theme',
+          'showHolidays',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'weekStartsOn',
+          'useBuddhistEra',
+          'theme',
+          'showHolidays',
+          'isBoardLocked',
+          'quickLinks',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.weekStartsOn is int
+        && data.weekStartsOn in [0, 1]
+        && data.useBuddhistEra is bool
+        && data.theme is string
+        && data.theme in ['light', 'dark']
+        && data.showHolidays is bool
+        && (!('isBoardLocked' in data) || data.isBoardLocked is bool)
+        && (!('quickLinks' in data) || isValidQuickLinkList(data.quickLinks))
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId}/events/{eventId} {
+      allow get: if isValidId(userId)
+        && isValidId(eventId)
+        && isOwner(userId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isValidId(userId)
+        && isOwner(userId)
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidId(eventId)
+        && isOwner(userId)
+        && isValidCalendarEvent(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidId(eventId)
+        && isOwner(userId)
+        && existing().ownerId == request.auth.uid
+        && isValidCalendarEvent(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'description',
+          'location',
+          'links',
+          'category',
+          'cellColor',
+          'images',
+          'startDate',
+          'endDate',
+          'allDay',
+          'startTime',
+          'endTime',
+          'reminderMinutes',
+          'isLocked',
+          'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidId(eventId)
+        && isOwner(userId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    match /users/{userId}/preferences/{prefId} {
+      allow get: if isValidId(userId)
+        && prefId == 'settings'
+        && isOwner(userId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && prefId == 'settings'
+        && isOwner(userId)
+        && isValidUserPreferences(incoming(), userId)
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && prefId == 'settings'
+        && isOwner(userId)
+        && existing().ownerId == request.auth.uid
+        && isValidUserPreferences(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'weekStartsOn',
+          'useBuddhistEra',
+          'theme',
+          'showHolidays',
+          'isBoardLocked',
+          'quickLinks',
+          'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser()
+        && isValidId(userId)
+        && prefId == 'settings'
+        && isOwner(userId)
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}
