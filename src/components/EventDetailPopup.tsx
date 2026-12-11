@@ -274,21 +274,22 @@ export function EventDetailPopup({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center sm:justify-end bg-slate-950/35 p-4 sm:p-6"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:justify-end bg-slate-950/35 p-0 sm:p-6"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[390px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh]"
+        className="w-full sm:max-w-[390px] bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90dvh] sm:max-h-[88vh] pb-safe sm:pb-0"
         onClick={(e) => e.stopPropagation()}
       >
+        <div className="sm:hidden w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto mt-2.5 shrink-0" />
         {/* Top Bar matching reference: <-   < 1/2 >   X */}
-        <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+        <div className="px-4 py-2.5 sm:py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={onClose}
               aria-label="ย้อนกลับ"
-              className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 transition-colors"
+              className="w-10 h-10 sm:w-8 sm:h-8 flex items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 transition-colors"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
@@ -333,7 +334,7 @@ export function EventDetailPopup({
             type="button"
             onClick={onClose}
             aria-label="ปิดป๊อปอัป"
-            className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800 transition-colors"
+            className="w-10 h-10 sm:w-8 sm:h-8 flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800 transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -503,7 +504,7 @@ export function EventDetailPopup({
           )}
 
           {/* Description / Links / Images */}
-          <div className="pl-12 space-y-3">
+          <div className="pl-0 sm:pl-12 space-y-3">
             {activeEvent.description ? (
               <div className="text-sm text-slate-800 dark:text-slate-200 whitespace-pre-line leading-relaxed break-words">
                 {splitTextWithUrls(activeEvent.description).map((seg, i) =>
@@ -534,7 +535,7 @@ export function EventDetailPopup({
                 {links.map((url, idx) => (
                   <div
                     key={url}
-                    className="group flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/60"
+                    className="group flex items-center gap-2 px-2.5 py-2 sm:py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/60"
                   >
                     <a
                       href={url}
@@ -551,7 +552,7 @@ export function EventDetailPopup({
                       disabled={isSavingQuick}
                       onClick={() => handleRemoveLinkFromEvent(idx)}
                       aria-label="ลบลิงก์"
-                      className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 w-5 h-5 flex items-center justify-center rounded text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-opacity shrink-0"
+                      className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 w-7 h-7 sm:w-5 sm:h-5 flex items-center justify-center rounded text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-opacity shrink-0"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>

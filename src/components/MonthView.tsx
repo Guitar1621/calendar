@@ -112,7 +112,7 @@ export function MonthView({
           return (
             <div
               key={h.index}
-              className={`py-2 px-3 text-xs font-semibold text-center border-r last:border-r-0 border-slate-200 dark:border-slate-800 ${
+              className={`py-1.5 px-0.5 sm:py-2 sm:px-3 text-[11px] sm:text-xs font-semibold text-center border-r last:border-r-0 border-slate-200 dark:border-slate-800 ${
                 isSunday
                   ? 'text-rose-600 dark:text-rose-400'
                   : isSaturday
@@ -120,14 +120,16 @@ export function MonthView({
                     : 'text-slate-700 dark:text-slate-300'
               }`}
             >
-              {h.label}
+              <span className="sm:hidden">{h.compactLabel}</span>
+              <span className="hidden sm:inline">{h.label}</span>
             </div>
           );
         })}
       </div>
 
       {/* 6x7 Clean Block Grid with Drag-and-Drop & Lock Enforcement */}
-      <div className="flex-1 grid grid-cols-7 grid-rows-6 min-h-0">
+      <div className="flex-1 min-h-0 overflow-y-auto md:overflow-hidden">
+        <div className="min-h-full md:h-full grid grid-cols-7 grid-rows-6">
         {gridDates.map((d) => {
           const dateStr = toDateStr(d);
           const inCurrentMonth = d.getMonth() === currentDate.getMonth();
@@ -160,7 +162,7 @@ export function MonthView({
                   onOpenEventPopup(dateStr, dayEvents, 0);
                 }
               }}
-              className={`group relative flex flex-col border-r border-b border-slate-200 dark:border-slate-800 p-1.5 min-h-[116px] cursor-pointer transition-colors overflow-hidden ${
+              className={`group relative flex flex-col border-r border-b border-slate-200 dark:border-slate-800 p-0.5 sm:p-1.5 min-h-[84px] sm:min-h-[104px] md:min-h-0 cursor-pointer transition-colors overflow-hidden ${
                 isDropTarget
                   ? 'bg-blue-50/90 dark:bg-blue-950/50 ring-2 ring-inset ring-blue-600 dark:ring-blue-400'
                   : inCurrentMonth
@@ -173,14 +175,14 @@ export function MonthView({
               }`}
             >
               {/* Top Header: Date Number on Left + Quick Add on Right */}
-              <div className="flex items-center justify-between mb-1 shrink-0">
+              <div className="flex items-center justify-between mb-0.5 sm:mb-1 shrink-0">
                 <button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
                     onSelectDate(dateStr);
                   }}
-                  className={`text-sm font-semibold tabular-nums leading-none px-1.5 py-1 rounded transition-colors ${
+                  className={`text-xs sm:text-sm font-semibold tabular-nums leading-none px-1 py-0.5 sm:px-1.5 sm:py-1 rounded transition-colors ${
                     isToday
                       ? 'bg-blue-600 text-white'
                       : !inCurrentMonth
@@ -202,14 +204,14 @@ export function MonthView({
                     onCreateOnDate(dateStr);
                   }}
                   aria-label={`เพิ่มกิจกรรมวันที่ ${dateStr}`}
-                  className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 w-6 h-6 flex items-center justify-center rounded text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:text-blue-400 dark:hover:bg-slate-800 transition-opacity"
+                  className="hidden sm:flex opacity-0 group-hover:opacity-100 focus-visible:opacity-100 w-6 h-6 items-center justify-center rounded text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:text-blue-400 dark:hover:bg-slate-800 transition-opacity"
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </button>
               </div>
 
               {/* Event Color Blocks + Activity Images */}
-              <div className="flex-1 min-h-0 flex flex-col gap-1 overflow-hidden">
+              <div className="flex-1 min-h-0 flex flex-col gap-0.5 sm:gap-1 overflow-hidden">
                 {dayHolidays.slice(0, 1).map((holiday) => (
                   <button
                     key={holiday.id}
@@ -218,7 +220,7 @@ export function MonthView({
                       e.stopPropagation();
                       onSelectHoliday(holiday);
                     }}
-                    className="w-full text-left px-1.5 py-0.5 rounded text-[10px] font-semibold truncate bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-800/70"
+                    className="w-full text-left px-1 sm:px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] font-semibold truncate bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-800/70"
                   >
                     {holiday.title}
                   </button>
@@ -226,8 +228,8 @@ export function MonthView({
 
                 {visibleEvents.length > 0 && (
                   <div
-                    className={`grid gap-1 ${
-                      visibleEvents.length >= 3 ? 'grid-cols-2' : 'grid-cols-1'
+                    className={`grid gap-0.5 sm:gap-1 grid-cols-1 ${
+                      visibleEvents.length >= 3 ? 'sm:grid-cols-2' : ''
                     }`}
                   >
                     {visibleEvents.map((ev, idx) => {
@@ -244,10 +246,10 @@ export function MonthView({
                       const hasImage = imgCount > 0;
                       const imgHeightClass =
                         visibleEvents.length === 1
-                          ? 'h-12 sm:h-14'
+                          ? 'h-7 sm:h-14'
                           : visibleEvents.length === 2
-                            ? 'h-8 sm:h-9'
-                            : 'h-7';
+                            ? 'h-5 sm:h-9'
+                            : 'h-4 sm:h-7';
 
                       return (
                         <button
@@ -272,13 +274,13 @@ export function MonthView({
                           } ${
                             hasImage
                               ? 'flex flex-col border border-black/10 dark:border-white/10 bg-slate-100 dark:bg-slate-900'
-                              : `px-2 py-1 text-xs font-bold text-center flex items-center justify-center gap-1 ${blockStyle}`
+                              : `px-1 sm:px-2 py-0.5 sm:py-1 text-[10px] sm:text-xs font-bold text-center flex items-center justify-center gap-0.5 sm:gap-1 ${blockStyle}`
                           } ${isDraggingThis ? 'opacity-40 scale-95' : ''}`}
                         >
                           {hasImage ? (
                             <>
                               <div
-                                className={`relative w-full px-1.5 py-0.5 text-[11px] font-bold flex items-center justify-center gap-1 ${blockStyle}`}
+                                className={`relative w-full px-1 sm:px-1.5 py-0.5 text-[10px] sm:text-[11px] font-bold flex items-center justify-center gap-0.5 sm:gap-1 ${blockStyle}`}
                               >
                                 {isLocked && (
                                   <span
@@ -290,7 +292,7 @@ export function MonthView({
                                 )}
                                 <span className="truncate">{ev.title}</span>
                                 {linkCount > 0 && (
-                                  <Link2 className="w-2.5 h-2.5 shrink-0 opacity-85" />
+                                  <Link2 className="hidden sm:inline w-2.5 h-2.5 shrink-0 opacity-85" />
                                 )}
                               </div>
                               <div className={`relative w-full ${imgHeightClass} overflow-hidden`}>
@@ -340,7 +342,7 @@ export function MonthView({
                       e.stopPropagation();
                       onOpenEventPopup(dateStr, dayEvents, 0);
                     }}
-                    className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 text-center"
+                    className="text-[10px] sm:text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 text-center"
                   >
                     +{extraEventsCount} รายการ
                   </button>
@@ -349,6 +351,7 @@ export function MonthView({
             </div>
           );
         })}
+        </div>
       </div>
     </div>
   );

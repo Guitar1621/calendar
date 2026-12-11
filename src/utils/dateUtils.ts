@@ -29,6 +29,7 @@ export const THAI_SHORT_MONTHS = [
 ];
 
 export const THAI_SHORT_DAYS = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'];
+export const THAI_COMPACT_DAYS = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
 
 export const THAI_FULL_DAYS = [
   'วันอาทิตย์',
@@ -96,11 +97,14 @@ export function addMonths(date: Date, months: number): Date {
   return next;
 }
 
-export function getOrderedDayHeaders(weekStartsOn: 0 | 1): { index: number; label: string }[] {
+export function getOrderedDayHeaders(
+  weekStartsOn: 0 | 1
+): { index: number; label: string; compactLabel: string }[] {
   const indices = weekStartsOn === 1 ? [1, 2, 3, 4, 5, 6, 0] : [0, 1, 2, 3, 4, 5, 6];
   return indices.map((idx) => ({
     index: idx,
     label: THAI_SHORT_DAYS[idx],
+    compactLabel: THAI_COMPACT_DAYS[idx],
   }));
 }
 

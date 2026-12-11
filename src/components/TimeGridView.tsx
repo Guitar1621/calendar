@@ -166,15 +166,21 @@ export function TimeGridView({
 
   return (
     <div className="h-full flex flex-col bg-white dark:bg-slate-950 overflow-hidden">
-      {/* Sticky Day Header + All-Day Strip */}
-      <div className="border-b border-slate-200 dark:border-slate-800 shrink-0">
-        <div className="flex">
-          <div className="w-16 shrink-0 border-r border-slate-200 dark:border-slate-800" />
-          <div
-            className={`flex-1 grid ${
-              mode === 'week' ? 'grid-cols-7' : 'grid-cols-1'
-            }`}
-          >
+      <div className="flex-1 min-h-0 overflow-x-auto flex flex-col">
+        <div
+          className={`flex-1 min-h-0 flex flex-col ${
+            mode === 'week' ? 'min-w-[600px] md:min-w-0' : ''
+          }`}
+        >
+          {/* Sticky Day Header + All-Day Strip */}
+          <div className="border-b border-slate-200 dark:border-slate-800 shrink-0">
+            <div className="flex">
+              <div className="w-12 sm:w-16 shrink-0 border-r border-slate-200 dark:border-slate-800" />
+              <div
+                className={`flex-1 grid ${
+                  mode === 'week' ? 'grid-cols-7' : 'grid-cols-1'
+                }`}
+              >
             {days.map((d) => {
               const dateStr = toDateStr(d);
               const isToday = dateStr === todayStr;
@@ -203,7 +209,7 @@ export function TimeGridView({
 
         {/* All-Day / Holiday Row (Droppable) */}
         <div className="flex border-t border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40">
-          <div className="w-16 shrink-0 px-2 py-2 text-[11px] text-slate-500 dark:text-slate-400 text-right border-r border-slate-200 dark:border-slate-800">
+          <div className="w-12 sm:w-16 shrink-0 px-1 sm:px-2 py-2 text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 text-right border-r border-slate-200 dark:border-slate-800">
             ตลอดวัน
           </div>
           <div
@@ -294,7 +300,7 @@ export function TimeGridView({
       <div ref={scrollRef} className="flex-1 overflow-y-auto">
         <div className="flex relative" style={{ height: `${24 * HOUR_HEIGHT}px` }}>
           {/* Hour Labels Column */}
-          <div className="w-16 shrink-0 border-r border-slate-200 dark:border-slate-800 relative select-none">
+          <div className="w-12 sm:w-16 shrink-0 border-r border-slate-200 dark:border-slate-800 relative select-none">
             {HOURS.map((hour) => (
               <div
                 key={hour}
@@ -302,7 +308,7 @@ export function TimeGridView({
                 style={{ height: `${HOUR_HEIGHT}px` }}
               >
                 {hour > 0 && (
-                  <span className="absolute -top-2.5 right-2 font-mono-tabular text-[11px] text-slate-400 dark:text-slate-500">
+                  <span className="absolute -top-2.5 right-1.5 sm:right-2 font-mono-tabular text-[10px] sm:text-[11px] text-slate-400 dark:text-slate-500">
                     {String(hour).padStart(2, '0')}:00
                   </span>
                 )}
@@ -448,6 +454,8 @@ export function TimeGridView({
               );
             })}
           </div>
+        </div>
+      </div>
         </div>
       </div>
     </div>

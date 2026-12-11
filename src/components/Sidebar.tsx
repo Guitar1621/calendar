@@ -24,6 +24,7 @@ import {
 import { formatThaiDateShort } from '../utils/dateUtils';
 import { formatBytes } from '../utils/imageCompression';
 import { formatLinkLabel, normalizeSafeUrl } from '../utils/urlUtils';
+import { AppBrandIcon } from './AppBrandIcon';
 import { MiniCalendar } from './MiniCalendar';
 
 interface SidebarProps {
@@ -117,15 +118,20 @@ export function Sidebar({
   const sidebarContent = (
     <div className="h-full flex flex-col bg-slate-50 dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800">
       {/* Brand Header */}
-      <div className="h-16 px-5 flex items-center justify-between border-b border-slate-200 dark:border-slate-800 shrink-0">
-        <span className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap">
-          วันเวลา
-        </span>
+      <div className="h-14 sm:h-16 px-4 sm:px-5 flex items-center justify-between border-b border-slate-200 dark:border-slate-800 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <AppBrandIcon className="w-7 h-7 shrink-0" />
+          <div className="min-w-0">
+            <span className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap block leading-tight">
+              วันเวลา
+            </span>
+          </div>
+        </div>
         <button
           type="button"
           onClick={onCloseMobile}
           aria-label="ปิดแถบด้านข้าง"
-          className="lg:hidden w-9 h-9 flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:bg-slate-800"
+          className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:bg-slate-800"
         >
           <X className="w-5 h-5" />
         </button>
@@ -290,9 +296,9 @@ export function Sidebar({
                     type="button"
                     onClick={() => handleRemoveQuickLink(idx)}
                     aria-label="ลบลิงก์ด่วน"
-                    className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 w-5 h-5 flex items-center justify-center rounded text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-opacity shrink-0"
+                    className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 w-7 h-7 sm:w-5 sm:h-5 flex items-center justify-center rounded text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-opacity shrink-0"
                   >
-                    <X className="w-3 h-3" />
+                    <X className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
                   </button>
                 </div>
               ))}
@@ -441,10 +447,10 @@ export function Sidebar({
         </div>
       </div>
 
-      {/* Account & Cloud Sync Footer */}
-      <div className="p-4 border-t border-slate-200 dark:border-slate-800 shrink-0 space-y-2.5">
+      {/* Account & Firebase Cloud Sync Footer */}
+      <div className="p-4 border-t border-slate-200 dark:border-slate-800 shrink-0 space-y-2.5 pb-safe">
         {authLoading ? (
-          <div className="h-10 rounded-lg bg-slate-200 dark:bg-slate-800 animate-pulse" />
+          <div className="h-11 rounded-lg bg-slate-200 dark:bg-slate-800 animate-pulse" />
         ) : user ? (
           <div className="space-y-2.5">
             {localEventCountForSync > 0 && (
@@ -452,7 +458,7 @@ export function Sidebar({
                 type="button"
                 onClick={onSyncLocalToCloud}
                 disabled={isSyncingLocal}
-                className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-colors disabled:opacity-60"
+                className="w-full min-h-[44px] flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-colors disabled:opacity-60"
               >
                 <UploadCloud className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">
@@ -462,22 +468,36 @@ export function Sidebar({
                 </span>
               </button>
             )}
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
-                  {user.displayName || user.email}
-                </p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1 truncate">
-                  <Cloud className="w-3 h-3 shrink-0" />
-                  <span>ซิงค์ข้อมูลบนคลาวด์แล้ว</span>
-                </p>
+            <div className="flex items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                {user.photoURL ? (
+                  <img
+                    src={user.photoURL}
+                    alt={user.displayName || 'บัญชีผู้ใช้'}
+                    referrerPolicy="no-referrer"
+                    className="w-8 h-8 rounded-full border border-slate-200 dark:border-slate-700 object-cover shrink-0"
+                  />
+                ) : (
+                  <div className="w-8 h-8 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                    <Cloud className="w-4 h-4" />
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                    {user.displayName || user.email}
+                  </p>
+                  <p className="text-[11px] text-emerald-700 dark:text-emerald-400 flex items-center gap-1 truncate">
+                    <Cloud className="w-3 h-3 shrink-0" />
+                    <span>Firebase Cloud ซิงค์ข้ามเครื่อง</span>
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={onSignOut}
                 title="ออกจากระบบ"
                 aria-label="ออกจากระบบ"
-                className="w-9 h-9 flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
               >
                 <LogOut className="w-4 h-4" />
               </button>
@@ -486,15 +506,15 @@ export function Sidebar({
         ) : (
           <div className="space-y-2">
             <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-              บันทึกในเครื่องอัตโนมัติ หรือเข้าสู่ระบบเพื่อซิงค์ข้ามอุปกรณ์
+              เชื่อมต่อ Firebase Cloud ด้วยบัญชี Google เพื่อซิงค์ข้อมูลข้ามมือถือและคอมพิวเตอร์
             </p>
             <button
               type="button"
               onClick={onSignIn}
-              className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors whitespace-nowrap"
+              className="w-full min-h-[44px] flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors whitespace-nowrap"
             >
-              <LogIn className="w-3.5 h-3.5 shrink-0" />
-              <span>เข้าสู่ระบบด้วย Google</span>
+              <LogIn className="w-4 h-4 shrink-0" />
+              <span>เชื่อมต่อคลาวด์ด้วย Google</span>
             </button>
           </div>
         )}

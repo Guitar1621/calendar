@@ -126,7 +126,7 @@ export function AgendaView({
 
   return (
     <div className="h-full overflow-y-auto bg-white dark:bg-slate-950">
-      <div className="max-w-4xl mx-auto px-4 sm:px-8 py-6 divide-y divide-slate-200 dark:divide-slate-800">
+      <div className="max-w-4xl mx-auto px-4 sm:px-8 pt-4 sm:pt-6 pb-24 md:pb-8 divide-y divide-slate-200 dark:divide-slate-800">
         {groupedDates.map(({ dateStr, holidays, events: dayEvents }) => {
           const isToday = dateStr === todayStr;
           return (

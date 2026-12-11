@@ -1,9 +1,16 @@
 import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
 import {
+  Calendar,
+  CalendarDays,
   ChevronLeft,
   ChevronRight,
+  Cloud,
+  Columns3,
   Link2,
+  ListTodo,
   Lock,
+  LogIn,
+  LogOut,
   Menu,
   Plus,
   Search,
@@ -14,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AgendaView } from './components/AgendaView';
+import { AppBrandIcon } from './components/AppBrandIcon';
 import { EventDetailPopup } from './components/EventDetailPopup';
 import { EventModal } from './components/EventModal';
 import { ImportLinkModal } from './components/ImportLinkModal';
@@ -28,6 +36,7 @@ import {
   getRetentionCutoffDateStr,
   getStorageStats,
   isEventExpired,
+  isSampleEventId,
   loadLocalEvents,
   loadLocalPreferences,
   loadPreferencesFromFirestore,
@@ -63,11 +72,15 @@ import {
   toDateStr,
 } from './utils/dateUtils';
 
-const VIEW_TABS: { id: CalendarViewMode; label: string }[] = [
-  { id: 'month', label: 'เดือน' },
-  { id: 'week', label: 'สัปดาห์' },
-  { id: 'day', label: 'วัน' },
-  { id: 'agenda', label: 'กำหนดการ' },
+const VIEW_TABS: {
+  id: CalendarViewMode;
+  label: string;
+  icon: typeof CalendarDays;
+}[] = [
+  { id: 'month', label: 'เดือน', icon: CalendarDays },
+  { id: 'week', label: 'สัปดาห์', icon: Columns3 },
+  { id: 'day', label: 'วัน', icon: Calendar },
+  { id: 'agenda', label: 'กำหนดการ', icon: ListTodo },
 ];
 
 interface UndoMoveState {
@@ -106,6 +119,8 @@ export default function App() {
   });
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [cloudMenuOpen, setCloudMenuOpen] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   // Create / Edit / Import Modals state
@@ -170,10 +185,19 @@ export default function App() {
     }
 
     setCloudLoading(true);
-    const unsubEvents = subscribeUserEvents(uid, (items) => {
-      setCloudEvents(items);
-      setCloudLoading(false);
-    });
+    const unsubEvents = subscribeUserEvents(
+      uid,
+      (items) => {
+        setCloudEvents(items);
+        setCloudLoading(false);
+      },
+      () => {
+        setCloudLoading(false);
+        setNotice(
+          'ไม่สามารถเชื่อมต่อฐานข้อมูล Firebase Cloud ได้ชั่วคราว กรุณาตรวจสอบอินเทอร์เน็ตหรือลองใหม่อีกครั้ง'
+        );
+      }
+    );
 
     loadPreferencesFromFirestore(uid)
       .then(({ prefs, exists }) => {
@@ -220,6 +244,25 @@ export default function App() {
         });
     }
   }, [uid, cloudLoading, cloudEvents]);
+
+  const syncableLocalEvents = useMemo(
+    () => localEvents.filter((ev) => !isSampleEventId(ev.id)),
+    [localEvents]
+  );
+
+  // Clear untouched auto-seeded sample events when signed in with cloud data on a new device
+  useEffect(() => {
+    if (
+      uid &&
+      !cloudLoading &&
+      cloudEvents.length > 0 &&
+      localEvents.length > 0 &&
+      syncableLocalEvents.length === 0
+    ) {
+      setLocalEvents([]);
+      saveLocalEvents([]);
+    }
+  }, [uid, cloudLoading, cloudEvents.length, localEvents.length, syncableLocalEvents.length]);
 
   const activeEvents = user ? cloudEvents : localEvents;
 
@@ -416,8 +459,9 @@ export default function App() {
       setLocalEvents((prev) => {
         let next: CalendarEvent[];
         if (existingId) {
+          const promotedId = isSampleEventId(existingId) ? crypto.randomUUID() : existingId;
           next = prev.map((ev) =>
-            ev.id === existingId ? { ...ev, ...data } : ev
+            ev.id === existingId ? { ...ev, ...data, id: promotedId } : ev
           );
         } else {
           const newEvent: CalendarEvent = {
@@ -592,13 +636,21 @@ export default function App() {
   const handleSignIn = async () => {
     setUndoMove(null);
     setNotice(null);
+    setCloudMenuOpen(false);
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
       const code = (err as { code?: string })?.code;
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return;
+      }
       if (code === 'auth/unauthorized-domain') {
         setNotice(
           `โดเมน ${window.location.hostname} ยังไม่ได้รับอนุญาตใน Firebase Authentication (Authorized domains)`
+        );
+      } else if (code === 'auth/popup-blocked') {
+        setNotice(
+          'เบราว์เซอร์บล็อกหน้าต่างเข้าสู่ระบบ กรุณาอนุญาต Pop-up แล้วลองอีกครั้ง'
         );
       } else {
         setNotice('ไม่สามารถเข้าสู่ระบบด้วย Google ได้ กรุณาลองใหม่อีกครั้ง');
@@ -609,6 +661,7 @@ export default function App() {
   const handleSignOut = async () => {
     setUndoMove(null);
     setNotice(null);
+    setCloudMenuOpen(false);
     try {
       await signOut(auth);
     } catch {
@@ -617,19 +670,19 @@ export default function App() {
   };
 
   const handleSyncLocalToCloud = async () => {
-    if (!uid || localEvents.length === 0) return;
+    if (!uid || syncableLocalEvents.length === 0) return;
     setIsSyncingLocal(true);
     setUndoMove(null);
     setNotice(null);
     try {
-      const count = await syncLocalEventsToFirestore(uid, localEvents);
+      const count = await syncLocalEventsToFirestore(uid, syncableLocalEvents);
       if (!remotePrefsExist) {
         await savePreferencesToFirestore(uid, preferences, false).catch(() => {});
         setRemotePrefsExist(true);
       }
       setLocalEvents([]);
       saveLocalEvents([]);
-      setNotice(`นำเข้า ${count} กิจกรรมขึ้นฐานข้อมูลคลาวด์เรียบร้อยแล้ว สามารถเปิดซิงค์กับเครื่องอื่นได้ทันที`);
+      setNotice(`นำเข้า ${count} กิจกรรมขึ้น Firebase Cloud เรียบร้อยแล้ว สามารถเปิดซิงค์กับเครื่องอื่นได้ทันที`);
     } catch {
       setNotice('ไม่สามารถนำเข้าข้อมูลได้ กรุณาลองใหม่');
     } finally {
@@ -701,7 +754,7 @@ export default function App() {
   }, [viewMode, currentDate, preferences.useBuddhistEra, preferences.weekStartsOn]);
 
   return (
-    <div className="h-screen w-screen overflow-hidden flex bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+    <div className="h-dvh w-full overflow-hidden flex bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100">
       <Sidebar
         isOpen={mobileSidebarOpen}
         onCloseMobile={() => setMobileSidebarOpen(false)}
@@ -724,40 +777,42 @@ export default function App() {
         authLoading={!authReady}
         onSignIn={handleSignIn}
         onSignOut={handleSignOut}
-        localEventCountForSync={user ? localEvents.length : 0}
+        localEventCountForSync={user ? syncableLocalEvents.length : 0}
         onSyncLocalToCloud={handleSyncLocalToCloud}
         isSyncingLocal={isSyncingLocal}
       />
 
       {/* Main Workspace */}
-      <div className="flex-1 min-w-0 flex flex-col h-full">
+      <div className="flex-1 min-w-0 flex flex-col h-full relative">
         {/* Top Workspace Header */}
-        <header className="min-h-16 px-4 sm:px-6 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-950 shrink-0">
-          {/* Left: Mobile drawer trigger + Today + Prev/Next + Active Date Title */}
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+        <header className="h-13 md:h-auto md:min-h-16 px-2.5 sm:px-4 lg:px-6 md:py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-1.5 sm:gap-3 bg-white dark:bg-slate-950 shrink-0 z-20">
+          {/* Left: Mobile drawer trigger + Brand Icon (mobile) + Today + Prev/Next + Active Date Title */}
+          <div className="flex items-center gap-1 sm:gap-2.5 min-w-0 flex-1 md:flex-initial">
             <button
               type="button"
               onClick={() => setMobileSidebarOpen(true)}
               aria-label="เปิดแถบด้านข้าง"
-              className="lg:hidden w-10 h-10 flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
+              className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
             >
               <Menu className="w-5 h-5" />
             </button>
 
+            <AppBrandIcon className="w-6 h-6 shrink-0 lg:hidden" />
+
             <button
               type="button"
               onClick={() => handleNavigate(0)}
-              className="px-3.5 py-2 text-xs sm:text-sm font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+              className="hidden sm:inline-flex px-3 py-1.5 text-xs sm:text-sm font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
             >
               วันนี้
             </button>
 
-            <div className="flex items-center gap-0.5 shrink-0">
+            <div className="flex items-center shrink-0">
               <button
                 type="button"
                 onClick={() => handleNavigate(-1)}
                 aria-label="ช่วงก่อนหน้า"
-                className="w-9 h-9 flex items-center justify-center rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800 transition-colors"
+                className="w-9 h-9 sm:w-9 sm:h-9 flex items-center justify-center rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800 transition-colors"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -765,20 +820,44 @@ export default function App() {
                 type="button"
                 onClick={() => handleNavigate(1)}
                 aria-label="ช่วงถัดไป"
-                className="w-9 h-9 flex items-center justify-center rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800 transition-colors"
+                className="w-9 h-9 sm:w-9 sm:h-9 flex items-center justify-center rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800 transition-colors"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
             </div>
 
-            <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate">
+            <h1 className="text-sm sm:text-base lg:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate">
               {headerTitle}
             </h1>
           </div>
 
-          {/* Right: Search + View Switcher + Board Lock + Primary CTA */}
-          <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap">
-            <div className="relative w-40 sm:w-48">
+          {/* Right Controls */}
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+            {/* Mobile-only Today quick button */}
+            <button
+              type="button"
+              onClick={() => handleNavigate(0)}
+              className="sm:hidden px-2.5 h-9 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0"
+            >
+              วันนี้
+            </button>
+
+            {/* Mobile Search Toggle */}
+            <button
+              type="button"
+              onClick={() => setMobileSearchOpen((v) => !v)}
+              aria-label="ค้นหากิจกรรม"
+              className={`md:hidden w-10 h-10 flex items-center justify-center rounded-lg transition-colors shrink-0 ${
+                mobileSearchOpen || searchQuery
+                  ? 'bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Search className="w-4 h-4" />
+            </button>
+
+            {/* Desktop Search */}
+            <div className="hidden md:block relative w-40 xl:w-48">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
@@ -800,23 +879,29 @@ export default function App() {
               )}
             </div>
 
-            <div className="flex items-center bg-slate-100 dark:bg-slate-900 p-1 rounded-lg border border-slate-200 dark:border-slate-800 shrink-0">
-              {VIEW_TABS.map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setViewMode(tab.id)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                    viewMode === tab.id
-                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
+            {/* Desktop View Switcher */}
+            <div className="hidden md:flex items-center bg-slate-100 dark:bg-slate-900 p-1 rounded-lg border border-slate-200 dark:border-slate-800 shrink-0">
+              {VIEW_TABS.map((tab) => {
+                const Icon = tab.icon;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setViewMode(tab.id)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                      viewMode === tab.id
+                        ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
             </div>
 
+            {/* Board Lock Toggle */}
             <button
               type="button"
               onClick={() =>
@@ -829,39 +914,130 @@ export default function App() {
                   ? 'ปลดล็อกให้ลากย้ายวันได้'
                   : 'ล็อกทั้งตารางไม่ให้เผลอลากย้าย'
               }
-              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+              aria-label={
+                preferences.isBoardLocked ? 'ปลดล็อกตาราง' : 'ล็อกตาราง'
+              }
+              className={`inline-flex items-center justify-center gap-1.5 w-10 h-10 md:w-auto md:h-auto md:px-3 md:py-2 text-xs sm:text-sm font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
                 preferences.isBoardLocked
                   ? 'bg-amber-50 border-amber-300 text-amber-800 dark:bg-amber-950/60 dark:border-amber-700 dark:text-amber-300'
-                  : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 md:border-slate-300 dark:border-slate-800 md:dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
               }`}
             >
               {preferences.isBoardLocked ? (
                 <>
                   <Lock className="w-4 h-4 shrink-0" />
-                  <span>ล็อกตารางอยู่</span>
+                  <span className="hidden xl:inline">ล็อกตารางอยู่</span>
                 </>
               ) : (
                 <>
                   <Unlock className="w-4 h-4 shrink-0" />
-                  <span>ล็อกการย้าย</span>
+                  <span className="hidden xl:inline">ล็อกการย้าย</span>
                 </>
               )}
             </button>
 
+            {/* Firebase Cloud Connect / Status Button (Always accessible on mobile & desktop) */}
+            {authReady && (
+              <div className="relative shrink-0">
+                {user ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setCloudMenuOpen((v) => !v)}
+                      title={`ซิงค์ Firebase Cloud: ${user.email || user.displayName}`}
+                      aria-label="สถานะการซิงค์ Firebase Cloud"
+                      className="inline-flex items-center gap-1.5 h-10 md:h-auto px-2 md:px-2.5 md:py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800/80 bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/70 dark:hover:bg-emerald-900/50 transition-colors"
+                    >
+                      {user.photoURL ? (
+                        <img
+                          src={user.photoURL}
+                          alt={user.displayName || 'บัญชีผู้ใช้'}
+                          referrerPolicy="no-referrer"
+                          className="w-6 h-6 rounded-full object-cover shrink-0"
+                        />
+                      ) : (
+                        <Cloud className="w-4 h-4 shrink-0" />
+                      )}
+                      <span className="hidden xl:inline text-xs font-medium max-w-[110px] truncate">
+                        คลาวด์พร้อมใช้
+                      </span>
+                    </button>
+
+                    {cloudMenuOpen && (
+                      <>
+                        <div
+                          className="fixed inset-0 z-30"
+                          onClick={() => setCloudMenuOpen(false)}
+                          aria-hidden="true"
+                        />
+                        <div className="absolute right-0 mt-2 w-64 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xl p-3.5 z-40 space-y-3">
+                          <div className="flex items-center gap-2.5">
+                            {user.photoURL ? (
+                              <img
+                                src={user.photoURL}
+                                alt={user.displayName || 'บัญชีผู้ใช้'}
+                                referrerPolicy="no-referrer"
+                                className="w-9 h-9 rounded-full object-cover shrink-0"
+                              />
+                            ) : (
+                              <div className="w-9 h-9 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                                <Cloud className="w-4 h-4" />
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                                {user.displayName || 'บัญชี Google'}
+                              </p>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                {user.email}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="px-2.5 py-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200/80 dark:border-emerald-800/60 text-[11px] text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                            <Cloud className="w-3.5 h-3.5 shrink-0" />
+                            <span>ซิงค์ข้อมูล Firebase Cloud อัตโนมัติทุกเครื่อง</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={handleSignOut}
+                            className="w-full min-h-[40px] flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg border border-slate-200 dark:border-slate-800 transition-colors"
+                          >
+                            <LogOut className="w-3.5 h-3.5" />
+                            <span>ออกจากระบบ</span>
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleSignIn}
+                    title="เชื่อมต่อ Firebase Cloud ด้วย Google เพื่อซิงค์ข้ามอุปกรณ์"
+                    className="inline-flex items-center gap-1.5 h-10 md:h-auto px-2.5 md:px-3 md:py-2 text-xs font-semibold rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <LogIn className="w-4 h-4 shrink-0" />
+                    <span className="hidden sm:inline">เชื่อมต่อคลาวด์</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* Desktop Primary Actions */}
             <button
               type="button"
               onClick={() => setImportModalOpen(true)}
               title="วางลิงก์ Event เพื่อดึงชื่อและรูปกิจกรรมลงปฏิทิน"
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+              className="hidden md:inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
             >
               <Link2 className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
-              <span>วางลิงก์ Event</span>
+              <span className="hidden lg:inline">วางลิงก์ Event</span>
             </button>
 
             <button
               type="button"
               onClick={() => openCreateModal()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-blue-600"
+              className="hidden md:inline-flex items-center gap-1.5 px-3.5 lg:px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-blue-600"
             >
               <Plus className="w-4 h-4 shrink-0" />
               <span>สร้างกิจกรรม</span>
@@ -869,28 +1045,62 @@ export default function App() {
           </div>
         </header>
 
-        {/* Pending Cloud Sync Banner */}
-        {user && !cloudLoading && localEvents.length > 0 && (
-          <div className="px-6 py-2 bg-emerald-50 dark:bg-emerald-950/50 border-b border-emerald-200 dark:border-emerald-800 flex items-center justify-between gap-3 text-xs font-medium text-emerald-900 dark:text-emerald-200">
+        {/* Mobile Expandable Search Bar */}
+        {mobileSearchOpen && (
+          <div className="md:hidden px-3 py-2 bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2 shrink-0">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="ค้นหาชื่อกิจกรรม สถานที่ หรือลิงก์..."
+                autoFocus
+                className="w-full pl-9 pr-8 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="ล้างคำค้นหา"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setMobileSearchOpen(false)}
+              className="px-2.5 py-2 text-xs font-medium text-slate-600 dark:text-slate-300"
+            >
+              ปิด
+            </button>
+          </div>
+        )}
+
+        {/* Pending Cloud Sync Banner (Only when user has real created/edited local events) */}
+        {user && !cloudLoading && syncableLocalEvents.length > 0 && (
+          <div className="px-3 sm:px-6 py-2 bg-emerald-50 dark:bg-emerald-950/50 border-b border-emerald-200 dark:border-emerald-800 flex items-center justify-between gap-3 text-xs font-medium text-emerald-900 dark:text-emerald-200 shrink-0">
             <span className="truncate">
-              พบกิจกรรมที่บันทึกไว้ในเครื่องนี้ {localEvents.length} รายการ (ยังไม่ได้ซิงค์ขึ้นฐานข้อมูล)
+              พบกิจกรรมในเครื่อง {syncableLocalEvents.length} รายการ (ยังไม่ได้ซิงค์ขึ้นคลาวด์)
             </span>
             <button
               type="button"
               onClick={handleSyncLocalToCloud}
               disabled={isSyncingLocal}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-semibold whitespace-nowrap shrink-0 disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-semibold whitespace-nowrap shrink-0 disabled:opacity-60"
             >
               <UploadCloud className="w-3.5 h-3.5" />
-              <span>{isSyncingLocal ? 'กำลังซิงค์...' : 'ซิงค์ขึ้นคลาวด์ทันที'}</span>
+              <span>{isSyncingLocal ? 'กำลังซิงค์...' : 'ซิงค์ขึ้นคลาวด์'}</span>
             </button>
           </div>
         )}
 
         {/* Feedback & Undo Banner */}
         {notice && (
-          <div className="px-6 py-2 bg-blue-50 dark:bg-blue-950/60 border-b border-blue-200 dark:border-blue-800 flex items-center justify-between gap-4 text-xs font-medium text-blue-800 dark:text-blue-200">
-            <div className="flex items-center gap-3 min-w-0">
+          <div className="px-3 sm:px-6 py-2 bg-blue-50 dark:bg-blue-950/60 border-b border-blue-200 dark:border-blue-800 flex items-center justify-between gap-3 text-xs font-medium text-blue-800 dark:text-blue-200 shrink-0">
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
               <span className="truncate">{notice}</span>
               {undoMove && (
                 <button
@@ -910,7 +1120,7 @@ export default function App() {
                 setNotice(null);
               }}
               aria-label="ปิดข้อความแจ้งเตือน"
-              className="p-1 hover:bg-blue-100 dark:hover:bg-blue-900 rounded shrink-0"
+              className="p-1.5 hover:bg-blue-100 dark:hover:bg-blue-900 rounded shrink-0"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -920,7 +1130,7 @@ export default function App() {
         {/* Active Calendar Viewport */}
         <main className="flex-1 min-h-0 overflow-hidden relative">
           {user && cloudLoading ? (
-            <div className="h-full p-6 grid grid-cols-7 gap-2">
+            <div className="h-full p-3 sm:p-6 grid grid-cols-7 gap-1.5 sm:gap-2">
               {Array.from({ length: 35 }).map((_, i) => (
                 <div
                   key={i}
@@ -968,6 +1178,52 @@ export default function App() {
             />
           )}
         </main>
+
+        {/* Mobile Floating Action Button (Create Event) */}
+        <button
+          type="button"
+          onClick={() => openCreateModal()}
+          aria-label="สร้างกิจกรรมใหม่"
+          className="md:hidden fixed right-4 bottom-[calc(4.25rem+env(safe-area-inset-bottom,0px))] z-20 w-12 h-12 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white shadow-lg shadow-blue-600/30 flex items-center justify-center transition-transform"
+        >
+          <Plus className="w-6 h-6" />
+        </button>
+
+        {/* Mobile Bottom Tab Bar */}
+        <nav
+          aria-label="มุมมองปฏิทิน"
+          className="md:hidden shrink-0 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md pb-safe z-20"
+        >
+          <div className="grid grid-cols-5 h-13">
+            {VIEW_TABS.map((tab) => {
+              const Icon = tab.icon;
+              const active = viewMode === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setViewMode(tab.id)}
+                  className={`flex flex-col items-center justify-center gap-0.5 min-h-[44px] transition-colors ${
+                    active
+                      ? 'text-blue-600 dark:text-blue-400 font-semibold'
+                      : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  <Icon className="w-4.5 h-4.5 shrink-0" />
+                  <span className="text-[10px] leading-none">{tab.label}</span>
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setImportModalOpen(true)}
+              className="flex flex-col items-center justify-center gap-0.5 min-h-[44px] text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+            >
+              <Link2 className="w-4.5 h-4.5 shrink-0 text-blue-600 dark:text-blue-400" />
+              <span className="text-[10px] leading-none">วางลิงก์</span>
+            </button>
+          </div>
+        </nav>
       </div>
 
       {/* Event Detail Popup */}

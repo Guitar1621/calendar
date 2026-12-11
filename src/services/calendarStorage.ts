@@ -64,6 +64,10 @@ export function isEventExpired(ev: CalendarEvent, cutoffStr = getRetentionCutoff
   return Boolean(end && end < cutoffStr);
 }
 
+export function isSampleEventId(id: string): boolean {
+  return id.startsWith('sample-');
+}
+
 function sanitizeImageList(images: unknown): string[] {
   if (!Array.isArray(images)) return [];
   const valid: string[] = [];
@@ -396,7 +400,8 @@ export function getStorageStats(events: CalendarEvent[]) {
 
 export function subscribeUserEvents(
   uid: string,
-  onData: (events: CalendarEvent[]) => void
+  onData: (events: CalendarEvent[]) => void,
+  onError?: (error: unknown) => void
 ): () => void {
   const path = `users/${uid}/events`;
   const q = query(collection(db, path), where('ownerId', '==', uid), limit(300));
@@ -429,7 +434,14 @@ export function subscribeUserEvents(
       onData(list);
     },
     (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
+      if (onError) {
+        onError(error);
+      }
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch {
+        // Logged inside handleFirestoreError; caller handles UI state via onError
+      }
     }
   );
 }
