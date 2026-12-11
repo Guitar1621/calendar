@@ -6,6 +6,8 @@ import {
   ChevronRight,
   Cloud,
   Columns3,
+  Copy,
+  ExternalLink,
   Link2,
   ListTodo,
   Lock,
@@ -153,7 +155,10 @@ export default function App() {
   const [undoMove, setUndoMove] = useState<UndoMoveState | null>(null);
   const [isSyncingLocal, setIsSyncingLocal] = useState(false);
   const [isPurgingExpired, setIsPurgingExpired] = useState(false);
+  const [unauthorizedDomain, setUnauthorizedDomain] = useState<string | null>(null);
+  const [copiedDomain, setCopiedDomain] = useState(false);
   const hasAutoPurgedCloudRef = useRef<string | null>(null);
+  const autoSyncedUidRef = useRef<string | null>(null);
 
   // Sync dark mode class on <html>
   useEffect(() => {
@@ -170,8 +175,11 @@ export default function App() {
     const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser);
       setAuthReady(true);
-      if (!nextUser) {
+      if (nextUser) {
+        setUnauthorizedDomain(null);
+      } else {
         hasAutoPurgedCloudRef.current = null;
+        autoSyncedUidRef.current = null;
       }
     });
     return unsubscribe;
@@ -270,6 +278,37 @@ export default function App() {
       saveLocalEvents([]);
     }
   }, [uid, cloudLoading, cloudEvents.length, localEvents.length, syncableLocalEvents.length]);
+
+  // Automatically sync locally created/edited events to Firebase Cloud right after sign-in
+  useEffect(() => {
+    if (
+      !uid ||
+      cloudLoading ||
+      isSyncingLocal ||
+      syncableLocalEvents.length === 0 ||
+      autoSyncedUidRef.current === uid
+    ) {
+      return;
+    }
+    autoSyncedUidRef.current = uid;
+    setIsSyncingLocal(true);
+    syncLocalEventsToFirestore(uid, syncableLocalEvents)
+      .then((count) => {
+        setLocalEvents([]);
+        saveLocalEvents([]);
+        if (count > 0) {
+          setNotice(
+            `เชื่อมและซิงค์ ${count} กิจกรรมขึ้น Firebase Cloud อัตโนมัติแล้ว`
+          );
+        }
+      })
+      .catch(() => {
+        // Keep syncableLocalEvents so user can retry manually if offline
+      })
+      .finally(() => {
+        setIsSyncingLocal(false);
+      });
+  }, [uid, cloudLoading, isSyncingLocal, syncableLocalEvents]);
 
   const activeEvents = user ? cloudEvents : localEvents;
 
@@ -643,6 +682,7 @@ export default function App() {
   const handleSignIn = async () => {
     setUndoMove(null);
     setNotice(null);
+    setUnauthorizedDomain(null);
     setCloudMenuOpen(false);
     try {
       await signInWithPopup(auth, googleProvider);
@@ -652,9 +692,7 @@ export default function App() {
         return;
       }
       if (code === 'auth/unauthorized-domain') {
-        setNotice(
-          `โดเมน ${window.location.hostname} ยังไม่ได้รับอนุญาตใน Firebase Authentication (Authorized domains)`
-        );
+        setUnauthorizedDomain(window.location.hostname);
       } else if (code === 'auth/popup-blocked') {
         setNotice(
           'เบราว์เซอร์บล็อกหน้าต่างเข้าสู่ระบบ กรุณาอนุญาต Pop-up แล้วลองอีกครั้ง'
@@ -808,9 +846,9 @@ export default function App() {
       {/* Main Workspace */}
       <div className="flex-1 min-w-0 flex flex-col h-full relative">
         {/* Top Workspace Header */}
-        <header className="h-13 md:h-auto md:min-h-16 px-2.5 sm:px-4 lg:px-6 md:py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-1.5 sm:gap-3 bg-white dark:bg-slate-950 shrink-0 z-20">
+        <header className="min-h-13 md:min-h-16 px-2.5 sm:px-4 lg:px-5 py-1.5 md:py-2 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-x-2 gap-y-2 bg-white dark:bg-slate-950 shrink-0 z-20">
           {/* Left: Mobile drawer trigger + Brand Icon (mobile) + Today + Prev/Next + Active Date Title */}
-          <div className="flex items-center gap-1 sm:gap-2.5 min-w-0 flex-1 md:flex-initial">
+          <div className="flex items-center gap-1 sm:gap-2 min-w-0">
             <button
               type="button"
               onClick={() => setMobileSidebarOpen(true)}
@@ -825,7 +863,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => handleNavigate(0)}
-              className="hidden sm:inline-flex px-3 py-1.5 text-xs sm:text-sm font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+              className="hidden sm:inline-flex px-2.5 py-1.5 text-xs sm:text-sm font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
             >
               วันนี้
             </button>
@@ -835,7 +873,7 @@ export default function App() {
                 type="button"
                 onClick={() => handleNavigate(-1)}
                 aria-label="ช่วงก่อนหน้า"
-                className="w-9 h-9 sm:w-9 sm:h-9 flex items-center justify-center rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800 transition-colors"
+                className="w-9 h-9 flex items-center justify-center rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800 transition-colors"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -843,19 +881,19 @@ export default function App() {
                 type="button"
                 onClick={() => handleNavigate(1)}
                 aria-label="ช่วงถัดไป"
-                className="w-9 h-9 sm:w-9 sm:h-9 flex items-center justify-center rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800 transition-colors"
+                className="w-9 h-9 flex items-center justify-center rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800 transition-colors"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
             </div>
 
-            <h1 className="text-sm sm:text-base lg:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate">
+            <h1 className="text-sm sm:text-base lg:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate max-w-[160px] sm:max-w-[240px] lg:max-w-none">
               {headerTitle}
             </h1>
           </div>
 
           {/* Right Controls */}
-          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2 flex-wrap justify-end max-w-full">
             {/* Mobile-only Today quick button */}
             <button
               type="button"
@@ -880,13 +918,13 @@ export default function App() {
             </button>
 
             {/* Desktop Search */}
-            <div className="hidden md:block relative w-40 xl:w-48">
+            <div className="hidden md:block relative w-32 lg:w-36 xl:w-44">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="ค้นหากิจกรรม..."
+                placeholder="ค้นหา..."
                 aria-label="ค้นหากิจกรรม"
                 className="w-full pl-9 pr-8 py-2 text-xs sm:text-sm bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
@@ -1141,6 +1179,59 @@ export default function App() {
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>สร้างกิจกรรม</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Actionable Unauthorized Domain Banner */}
+        {unauthorizedDomain && (
+          <div className="px-3 sm:px-6 py-2.5 bg-amber-50 dark:bg-amber-950/60 border-b border-amber-200 dark:border-amber-800 flex flex-wrap items-center justify-between gap-2.5 text-xs text-amber-950 dark:text-amber-100 shrink-0">
+            <div className="min-w-0 space-y-0.5">
+              <p className="font-semibold">
+                โดเมน <span className="font-mono-tabular underline">{unauthorizedDomain}</span> ยังไม่ได้รับอนุญาตให้ล็อกอิน Firebase
+              </p>
+              <p className="text-[11px] text-amber-800 dark:text-amber-300">
+                คัดลอกชื่อโดเมนนี้ไปเพิ่มใน Firebase Authentication → Settings → Authorized domains แล้วกดลองใหม่ได้เลย
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(unauthorizedDomain).then(() => {
+                    setCopiedDomain(true);
+                    window.setTimeout(() => setCopiedDomain(false), 2000);
+                  });
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900 hover:bg-amber-100 dark:hover:bg-amber-900/60 font-medium whitespace-nowrap"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>{copiedDomain ? 'คัดลอกแล้ว' : 'คัดลอกโดเมน'}</span>
+              </button>
+              <a
+                href="https://console.firebase.google.com/project/elite-album-z6vp2/authentication/settings"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-amber-600 hover:bg-amber-700 text-white font-semibold whitespace-nowrap"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>เปิดตั้งค่า Firebase</span>
+              </a>
+              <button
+                type="button"
+                onClick={handleSignIn}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white font-semibold whitespace-nowrap"
+              >
+                <span>ลองอีกครั้ง</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setUnauthorizedDomain(null)}
+                aria-label="ปิดคำแนะนำ"
+                className="p-1.5 hover:bg-amber-200/60 dark:hover:bg-amber-900 rounded"
+              >
+                <X className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
