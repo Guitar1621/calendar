@@ -24,9 +24,14 @@ import {
 import { addDays, toDateStr } from '../utils/dateUtils';
 import { normalizeSafeUrl } from '../utils/urlUtils';
 
+export const CENTRAL_CALENDAR_ID = 'main';
+const CENTRAL_EVENTS_PATH = `calendars/${CENTRAL_CALENDAR_ID}/events`;
+const CENTRAL_PREFS_PATH = `calendars/${CENTRAL_CALENDAR_ID}/preferences/settings`;
+const CENTRAL_WORKSPACE_PATH = `calendars/${CENTRAL_CALENDAR_ID}`;
+
 const LOCAL_EVENTS_KEY = 'wanwela_local_events_v2';
 const LOCAL_PREFS_KEY = 'wanwela_local_prefs_v1';
-const LOCAL_SEEDED_KEY = 'wanwela_local_seeded_v2';
+const LOCAL_CENTRAL_MIGRATED_KEY = 'wanwela_migrated_central_v1';
 
 export const RETENTION_DAYS = 365;
 export const MAX_IMAGES_PER_EVENT = 6;
@@ -163,7 +168,6 @@ export function sanitizeEventPayload(
   };
 }
 
-// Compact key serialization to minimize localStorage footprint
 interface CompactStoredEvent {
   i: string;
   t: string;
@@ -211,7 +215,7 @@ function unpackEvents(raw: unknown): CalendarEvent[] {
     const c = item as Partial<CompactStoredEvent & CalendarEvent>;
     return {
       id: String(c.i || c.id || crypto.randomUUID()),
-      ownerId: 'local',
+      ownerId: CENTRAL_CALENDAR_ID,
       title: String(c.t || c.title || ''),
       description: String(c.d ?? c.description ?? ''),
       location: String(c.l ?? c.location ?? ''),
@@ -245,9 +249,10 @@ export function createSampleEvents(): CalendarEvent[] {
   return [
     {
       id: 'sample-banner-2',
-      ownerId: 'local',
+      ownerId: CENTRAL_CALENDAR_ID,
       title: 'ตู้ 2',
-      description: 'ตัวละครช่วงที่ 1 อยู่ตั้งแต่วันนี้ - สิ้นสัปดาห์\nตัวละครช่วงที่ 2 อยู่ต่ออีก 14 วัน\n(กดปุ่มเพิ่มรูปด้านล่างเพื่อแนบรูปได้สูงสุด 6 รูป)',
+      description:
+        'ตัวละครช่วงที่ 1 อยู่ตั้งแต่วันนี้ - สิ้นสัปดาห์\nตัวละครช่วงที่ 2 อยู่ต่ออีก 14 วัน\n(กดปุ่มเพิ่มรูปด้านล่างเพื่อแนบรูปได้สูงสุด 6 รูป)',
       location: 'หน้ากิจกรรมหลัก',
       category: 'personal',
       cellColor: 'amber',
@@ -261,7 +266,7 @@ export function createSampleEvents(): CalendarEvent[] {
     },
     {
       id: 'sample-theater',
-      ownerId: 'local',
+      ownerId: CENTRAL_CALENDAR_ID,
       title: 'โรงละคร',
       description: 'รีเซ็ตรอบกิจกรรมประจำเดือน อย่าลืมเคลียร์ด่านและรับของรางวัล',
       location: '',
@@ -277,7 +282,7 @@ export function createSampleEvents(): CalendarEvent[] {
     },
     {
       id: 'sample-live',
-      ownerId: 'local',
+      ownerId: CENTRAL_CALENDAR_ID,
       title: 'Live',
       description: 'ถ่ายทอดสดอัปเดตเวอร์ชันใหม่และแจกโค้ดรางวัล',
       location: 'YouTube / Twitch',
@@ -293,7 +298,7 @@ export function createSampleEvents(): CalendarEvent[] {
     },
     {
       id: 'sample-patch',
-      ownerId: 'local',
+      ownerId: CENTRAL_CALENDAR_ID,
       title: 'Patch 3.5',
       description: 'เปิดอัปเดตแพตช์ใหม่ พร้อมเควสต์เนื้อเรื่องและกิจกรรมจำกัดเวลา',
       location: '',
@@ -310,40 +315,37 @@ export function createSampleEvents(): CalendarEvent[] {
   ];
 }
 
-export function loadLocalEvents(): { events: CalendarEvent[]; purgedCount: number } {
-  const cutoff = getRetentionCutoffDateStr();
+export function loadLegacyUnsyncedLocalEvents(): CalendarEvent[] {
   try {
+    if (localStorage.getItem(LOCAL_CENTRAL_MIGRATED_KEY) === '1') {
+      return [];
+    }
     const raw = localStorage.getItem(LOCAL_EVENTS_KEY);
-    if (raw) {
-      const parsed = unpackEvents(JSON.parse(raw));
-      const active = parsed.filter((ev) => !isEventExpired(ev, cutoff));
-      const purgedCount = parsed.length - active.length;
-      if (purgedCount > 0) {
-        saveLocalEvents(active);
-      }
-      return { events: active, purgedCount };
+    if (!raw) {
+      localStorage.setItem(LOCAL_CENTRAL_MIGRATED_KEY, '1');
+      return [];
     }
-    const seeded = localStorage.getItem(LOCAL_SEEDED_KEY);
-    if (!seeded) {
-      const samples = createSampleEvents();
-      saveLocalEvents(samples);
-      localStorage.setItem(LOCAL_SEEDED_KEY, '1');
-      return { events: samples, purgedCount: 0 };
+    const cutoff = getRetentionCutoffDateStr();
+    const parsed = unpackEvents(JSON.parse(raw));
+    const customEvents = parsed.filter(
+      (ev) => !isSampleEventId(ev.id) && !isEventExpired(ev, cutoff)
+    );
+    if (customEvents.length === 0) {
+      localStorage.setItem(LOCAL_CENTRAL_MIGRATED_KEY, '1');
+      localStorage.removeItem(LOCAL_EVENTS_KEY);
     }
-    return { events: [], purgedCount: 0 };
+    return customEvents;
   } catch {
-    return { events: [], purgedCount: 0 };
+    return [];
   }
 }
 
-export function saveLocalEvents(events: CalendarEvent[]): void {
+export function markLegacyLocalEventsMigrated(): void {
   try {
-    const cutoff = getRetentionCutoffDateStr();
-    const active = events.filter((ev) => !isEventExpired(ev, cutoff));
-    const packed = packEvents(active);
-    localStorage.setItem(LOCAL_EVENTS_KEY, JSON.stringify(packed));
+    localStorage.setItem(LOCAL_CENTRAL_MIGRATED_KEY, '1');
+    localStorage.removeItem(LOCAL_EVENTS_KEY);
   } catch {
-    // Ignore storage quota errors
+    // Ignore storage errors
   }
 }
 
@@ -398,13 +400,48 @@ export function getStorageStats(events: CalendarEvent[]) {
   };
 }
 
-export function subscribeUserEvents(
-  uid: string,
+export async function ensureSharedCalendarInitialized(
+  fallbackPrefs: UserPreferences
+): Promise<boolean> {
+  try {
+    const workspaceRef = doc(db, CENTRAL_WORKSPACE_PATH);
+    const workspaceSnap = await getDoc(workspaceRef);
+    if (!workspaceSnap.exists()) {
+      await setDoc(workspaceRef, {
+        calendarId: CENTRAL_CALENDAR_ID,
+        name: 'วันเวลา (คลาวด์กลาง)',
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    const prefsRef = doc(db, CENTRAL_PREFS_PATH);
+    const prefsSnap = await getDoc(prefsRef);
+    if (!prefsSnap.exists()) {
+      await setDoc(prefsRef, {
+        calendarId: CENTRAL_CALENDAR_ID,
+        weekStartsOn: fallbackPrefs.weekStartsOn === 1 ? 1 : 0,
+        useBuddhistEra: Boolean(fallbackPrefs.useBuddhistEra),
+        showHolidays: Boolean(fallbackPrefs.showHolidays),
+        isBoardLocked: Boolean(fallbackPrefs.isBoardLocked),
+        quickLinks: sanitizeQuickLinks(fallbackPrefs.quickLinks),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return true;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, CENTRAL_WORKSPACE_PATH);
+  }
+}
+
+export function subscribeSharedEvents(
   onData: (events: CalendarEvent[]) => void,
   onError?: (error: unknown) => void
 ): () => void {
-  const path = `users/${uid}/events`;
-  const q = query(collection(db, path), where('ownerId', '==', uid), limit(300));
+  const q = query(
+    collection(db, CENTRAL_EVENTS_PATH),
+    where('calendarId', '==', CENTRAL_CALENDAR_ID),
+    limit(300)
+  );
   return onSnapshot(
     q,
     (snapshot) => {
@@ -412,7 +449,7 @@ export function subscribeUserEvents(
         const data = d.data();
         return {
           id: d.id,
-          ownerId: String(data.ownerId || uid),
+          ownerId: CENTRAL_CALENDAR_ID,
           title: String(data.title || ''),
           description: String(data.description || ''),
           location: String(data.location || ''),
@@ -438,24 +475,56 @@ export function subscribeUserEvents(
         onError(error);
       }
       try {
-        handleFirestoreError(error, OperationType.LIST, path);
+        handleFirestoreError(error, OperationType.LIST, CENTRAL_EVENTS_PATH);
       } catch {
-        // Logged inside handleFirestoreError; caller handles UI state via onError
+        // Logged inside handleFirestoreError; UI handles state via onError
       }
     }
   );
 }
 
-export async function createEventInFirestore(
-  uid: string,
+export function subscribeSharedPreferences(
+  onData: (prefs: Omit<UserPreferences, 'theme'> | null) => void,
+  onError?: (error: unknown) => void
+): () => void {
+  return onSnapshot(
+    doc(db, CENTRAL_PREFS_PATH),
+    (snap) => {
+      if (!snap.exists()) {
+        onData(null);
+        return;
+      }
+      const data = snap.data();
+      onData({
+        weekStartsOn: data.weekStartsOn === 1 ? 1 : 0,
+        useBuddhistEra: typeof data.useBuddhistEra === 'boolean' ? data.useBuddhistEra : true,
+        showHolidays: typeof data.showHolidays === 'boolean' ? data.showHolidays : true,
+        isBoardLocked: Boolean(data.isBoardLocked),
+        quickLinks: sanitizeQuickLinks(data.quickLinks),
+      });
+    },
+    (error) => {
+      if (onError) {
+        onError(error);
+      }
+      try {
+        handleFirestoreError(error, OperationType.GET, CENTRAL_PREFS_PATH);
+      } catch {
+        // Logged inside handleFirestoreError
+      }
+    }
+  );
+}
+
+export async function createSharedEventInFirestore(
   input: Omit<CalendarEvent, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>
 ): Promise<string> {
   const eventId = crypto.randomUUID();
-  const path = `users/${uid}/events/${eventId}`;
+  const path = `${CENTRAL_EVENTS_PATH}/${eventId}`;
   const clean = sanitizeEventPayload(input);
   try {
     await setDoc(doc(db, path), {
-      ownerId: uid,
+      calendarId: CENTRAL_CALENDAR_ID,
       ...clean,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -466,12 +535,11 @@ export async function createEventInFirestore(
   }
 }
 
-export async function updateEventInFirestore(
-  uid: string,
+export async function updateSharedEventInFirestore(
   eventId: string,
   input: Omit<CalendarEvent, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>
 ): Promise<void> {
-  const path = `users/${uid}/events/${eventId}`;
+  const path = `${CENTRAL_EVENTS_PATH}/${eventId}`;
   const clean = sanitizeEventPayload(input);
   try {
     await updateDoc(doc(db, path), {
@@ -483,8 +551,8 @@ export async function updateEventInFirestore(
   }
 }
 
-export async function deleteEventInFirestore(uid: string, eventId: string): Promise<void> {
-  const path = `users/${uid}/events/${eventId}`;
+export async function deleteSharedEventInFirestore(eventId: string): Promise<void> {
+  const path = `${CENTRAL_EVENTS_PATH}/${eventId}`;
   try {
     await deleteDoc(doc(db, path));
   } catch (error) {
@@ -492,61 +560,31 @@ export async function deleteEventInFirestore(uid: string, eventId: string): Prom
   }
 }
 
-export async function purgeExpiredEventsFromFirestore(
-  uid: string,
+export async function purgeExpiredSharedEventsFromFirestore(
   expiredEventIds: string[]
 ): Promise<number> {
   if (expiredEventIds.length === 0) return 0;
   const targets = expiredEventIds.slice(0, 50);
   const batch = writeBatch(db);
   for (const id of targets) {
-    batch.delete(doc(db, `users/${uid}/events/${id}`));
+    batch.delete(doc(db, `${CENTRAL_EVENTS_PATH}/${id}`));
   }
   try {
     await batch.commit();
     return targets.length;
   } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `users/${uid}/events`);
+    handleFirestoreError(error, OperationType.DELETE, CENTRAL_EVENTS_PATH);
   }
 }
 
-export async function loadPreferencesFromFirestore(
-  uid: string
-): Promise<{ prefs: UserPreferences; exists: boolean }> {
-  const path = `users/${uid}/preferences/settings`;
-  try {
-    const snap = await getDoc(doc(db, path));
-    if (!snap.exists()) {
-      return { prefs: loadLocalPreferences(), exists: false };
-    }
-    const data = snap.data();
-    return {
-      exists: true,
-      prefs: {
-        weekStartsOn: data.weekStartsOn === 1 ? 1 : 0,
-        useBuddhistEra: typeof data.useBuddhistEra === 'boolean' ? data.useBuddhistEra : true,
-        theme: data.theme === 'dark' ? 'dark' : 'light',
-        showHolidays: typeof data.showHolidays === 'boolean' ? data.showHolidays : true,
-        isBoardLocked: Boolean(data.isBoardLocked),
-        quickLinks: sanitizeQuickLinks(data.quickLinks),
-      },
-    };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, path);
-  }
-}
-
-export async function savePreferencesToFirestore(
-  uid: string,
+export async function saveSharedPreferencesToFirestore(
   prefs: UserPreferences,
   docExists: boolean
 ): Promise<void> {
-  const path = `users/${uid}/preferences/settings`;
-  const ref = doc(db, path);
+  const ref = doc(db, CENTRAL_PREFS_PATH);
   const cleanPrefs = {
     weekStartsOn: prefs.weekStartsOn === 1 ? 1 : 0,
     useBuddhistEra: Boolean(prefs.useBuddhistEra),
-    theme: prefs.theme === 'dark' ? 'dark' : 'light',
     showHolidays: Boolean(prefs.showHolidays),
     isBoardLocked: Boolean(prefs.isBoardLocked),
     quickLinks: sanitizeQuickLinks(prefs.quickLinks),
@@ -559,49 +597,26 @@ export async function savePreferencesToFirestore(
       });
     } else {
       await setDoc(ref, {
-        ownerId: uid,
+        calendarId: CENTRAL_CALENDAR_ID,
         ...cleanPrefs,
         updatedAt: serverTimestamp(),
       });
     }
   } catch (error) {
-    handleFirestoreError(error, docExists ? OperationType.UPDATE : OperationType.CREATE, path);
+    handleFirestoreError(
+      error,
+      docExists ? OperationType.UPDATE : OperationType.CREATE,
+      CENTRAL_PREFS_PATH
+    );
   }
 }
 
-export async function ensureUserProfileInFirestore(
-  uid: string,
-  displayName: string
-): Promise<void> {
-  const path = `users/${uid}`;
-  const ref = doc(db, path);
-  const safeName = (displayName || 'ผู้ใช้งาน').trim().slice(0, 120);
-  try {
-    const snap = await getDoc(ref);
-    if (snap.exists()) {
-      await updateDoc(ref, {
-        displayName: safeName,
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      await setDoc(ref, {
-        ownerId: uid,
-        displayName: safeName,
-        updatedAt: serverTimestamp(),
-      });
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
-  }
-}
-
-export async function seedSampleEventsToFirestore(uid: string): Promise<number> {
+export async function seedSampleEventsToSharedFirestore(): Promise<number> {
   const samples = createSampleEvents();
-  return syncLocalEventsToFirestore(uid, samples);
+  return syncLocalEventsToSharedFirestore(samples);
 }
 
-export async function syncLocalEventsToFirestore(
-  uid: string,
+export async function syncLocalEventsToSharedFirestore(
   events: CalendarEvent[]
 ): Promise<number> {
   const cutoff = getRetentionCutoffDateStr();
@@ -611,10 +626,10 @@ export async function syncLocalEventsToFirestore(
   const slice = validEvents.slice(0, 50);
   for (const ev of slice) {
     const eventId = crypto.randomUUID();
-    const ref = doc(db, `users/${uid}/events/${eventId}`);
+    const ref = doc(db, `${CENTRAL_EVENTS_PATH}/${eventId}`);
     const clean = sanitizeEventPayload(ev);
     batch.set(ref, {
-      ownerId: uid,
+      calendarId: CENTRAL_CALENDAR_ID,
       ...clean,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -624,6 +639,6 @@ export async function syncLocalEventsToFirestore(
     await batch.commit();
     return slice.length;
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `users/${uid}/events`);
+    handleFirestoreError(error, OperationType.WRITE, CENTRAL_EVENTS_PATH);
   }
 }

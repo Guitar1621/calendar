@@ -19,6 +19,10 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isMainWorkspace(calendarId) {
+      return calendarId is string && calendarId == 'main';
+    }
+
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
@@ -100,6 +104,111 @@ service cloud.firestore {
         && (links.size() < 12 || isValidQuickLinkItem(links[11]));
     }
 
+    // Central Shared Cloud Workspace Validation Blueprints
+    function isValidSharedCalendar(data, calendarId) {
+      return data.keys().hasAll(['calendarId', 'name', 'updatedAt'])
+        && data.keys().hasOnly(['calendarId', 'name', 'updatedAt'])
+        && data.calendarId is string
+        && data.calendarId == 'main'
+        && data.calendarId == calendarId
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 120
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSharedCalendarEvent(data, calendarId) {
+      return data.keys().hasAll([
+          'calendarId',
+          'title',
+          'category',
+          'cellColor',
+          'images',
+          'startDate',
+          'endDate',
+          'allDay',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'calendarId',
+          'title',
+          'description',
+          'location',
+          'links',
+          'category',
+          'cellColor',
+          'images',
+          'startDate',
+          'endDate',
+          'allDay',
+          'startTime',
+          'endTime',
+          'reminderMinutes',
+          'isLocked',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.calendarId is string
+        && data.calendarId == 'main'
+        && data.calendarId == calendarId
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 160
+        && (!('description' in data) || (data.description is string && data.description.size() <= 2000))
+        && (!('location' in data) || (data.location is string && data.location.size() <= 300))
+        && (!('links' in data) || isValidEventLinkList(data.links))
+        && data.category is string
+        && data.category in ['work', 'personal', 'family', 'health']
+        && data.cellColor is string
+        && data.cellColor in ['default', 'cyan', 'midnight', 'amber', 'rose', 'emerald', 'violet']
+        && isValidImageList(data.images)
+        && isValidDateString(data.startDate)
+        && isValidDateString(data.endDate)
+        && data.allDay is bool
+        && (
+          data.allDay == true
+            ? (!('startTime' in data) || isValidTimeString(data.startTime))
+              && (!('endTime' in data) || isValidTimeString(data.endTime))
+            : ('startTime' in data && isValidTimeString(data.startTime)
+              && 'endTime' in data && isValidTimeString(data.endTime))
+        )
+        && (!('reminderMinutes' in data) || (data.reminderMinutes is int && data.reminderMinutes in [0, 10, 30, 60, 1440]))
+        && (!('isLocked' in data) || data.isLocked is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSharedPreferences(data, calendarId) {
+      return data.keys().hasAll([
+          'calendarId',
+          'weekStartsOn',
+          'useBuddhistEra',
+          'showHolidays',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'calendarId',
+          'weekStartsOn',
+          'useBuddhistEra',
+          'showHolidays',
+          'isBoardLocked',
+          'quickLinks',
+          'updatedAt'
+        ])
+        && data.calendarId is string
+        && data.calendarId == 'main'
+        && data.calendarId == calendarId
+        && data.weekStartsOn is int
+        && data.weekStartsOn in [0, 1]
+        && data.useBuddhistEra is bool
+        && data.showHolidays is bool
+        && (!('isBoardLocked' in data) || data.isBoardLocked is bool)
+        && (!('quickLinks' in data) || isValidQuickLinkList(data.quickLinks))
+        && data.updatedAt is timestamp;
+    }
+
+    // Legacy User-Scoped Validation Blueprints
     function isValidCalendarEvent(data, userId) {
       return data.keys().hasAll([
           'ownerId',
@@ -206,6 +315,102 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    // Central Shared Cloud Workspace (no login required, strictly schema-validated)
+    match /calendars/{calendarId} {
+      allow get: if isMainWorkspace(calendarId)
+        && (resource == null || existing().calendarId == 'main');
+
+      allow list: if false;
+
+      allow create: if isMainWorkspace(calendarId)
+        && isValidSharedCalendar(incoming(), calendarId)
+        && incoming().updatedAt == request.time;
+
+      allow update: if isMainWorkspace(calendarId)
+        && existing().calendarId == 'main'
+        && isValidSharedCalendar(incoming(), calendarId)
+        && incoming().calendarId == existing().calendarId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    match /calendars/{calendarId}/events/{eventId} {
+      allow get: if isMainWorkspace(calendarId)
+        && isValidId(eventId)
+        && (resource == null || existing().calendarId == 'main');
+
+      allow list: if isMainWorkspace(calendarId)
+        && existing().calendarId == 'main';
+
+      allow create: if isMainWorkspace(calendarId)
+        && isValidId(eventId)
+        && isValidSharedCalendarEvent(incoming(), calendarId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isMainWorkspace(calendarId)
+        && isValidId(eventId)
+        && existing().calendarId == 'main'
+        && isValidSharedCalendarEvent(incoming(), calendarId)
+        && incoming().calendarId == existing().calendarId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'description',
+          'location',
+          'links',
+          'category',
+          'cellColor',
+          'images',
+          'startDate',
+          'endDate',
+          'allDay',
+          'startTime',
+          'endTime',
+          'reminderMinutes',
+          'isLocked',
+          'updatedAt'
+        ]);
+
+      allow delete: if isMainWorkspace(calendarId)
+        && isValidId(eventId)
+        && existing().calendarId == 'main';
+    }
+
+    match /calendars/{calendarId}/preferences/{prefId} {
+      allow get: if isMainWorkspace(calendarId)
+        && prefId == 'settings'
+        && (resource == null || existing().calendarId == 'main');
+
+      allow list: if false;
+
+      allow create: if isMainWorkspace(calendarId)
+        && prefId == 'settings'
+        && isValidSharedPreferences(incoming(), calendarId)
+        && incoming().updatedAt == request.time;
+
+      allow update: if isMainWorkspace(calendarId)
+        && prefId == 'settings'
+        && existing().calendarId == 'main'
+        && isValidSharedPreferences(incoming(), calendarId)
+        && incoming().calendarId == existing().calendarId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'weekStartsOn',
+          'useBuddhistEra',
+          'showHolidays',
+          'isBoardLocked',
+          'quickLinks',
+          'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // Legacy user-isolated paths
     match /users/{userId} {
       allow get: if isValidId(userId)
         && isOwner(userId)

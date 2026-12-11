@@ -1,5 +1,181 @@
 {
   "entities": {
+    "SharedCalendar": {
+      "title": "SharedCalendar",
+      "description": "Root workspace metadata document for the central shared cloud calendar.",
+      "type": "object",
+      "properties": {
+        "calendarId": {
+          "type": "string",
+          "description": "Workspace identifier (must be 'main').",
+          "enum": ["main"]
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the shared calendar workspace.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the workspace was last updated."
+        }
+      },
+      "required": ["calendarId", "name", "updatedAt"]
+    },
+    "SharedCalendarEvent": {
+      "title": "SharedCalendarEvent",
+      "description": "A central cloud calendar event synced in real time across all devices without login.",
+      "type": "object",
+      "properties": {
+        "calendarId": {
+          "type": "string",
+          "description": "Workspace identifier (must be 'main').",
+          "enum": ["main"]
+        },
+        "title": {
+          "type": "string",
+          "description": "Title or short label of the calendar event.",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional notes or details for the event.",
+          "maxLength": 2000
+        },
+        "location": {
+          "type": "string",
+          "description": "Optional physical location or meeting link.",
+          "maxLength": 300
+        },
+        "links": {
+          "type": "array",
+          "description": "Direct clickable http/https URLs attached to the event (max 6 items, each <= 500 chars)."
+        },
+        "category": {
+          "type": "string",
+          "description": "Calendar category key.",
+          "enum": ["work", "personal", "family", "health"]
+        },
+        "cellColor": {
+          "type": "string",
+          "description": "Visual highlight color for the day cell.",
+          "enum": ["default", "cyan", "midnight", "amber", "rose", "emerald", "violet"]
+        },
+        "images": {
+          "type": "array",
+          "description": "Compressed WebP/JPEG data URLs (max 6 items, each <= 60000 chars)."
+        },
+        "startDate": {
+          "type": "string",
+          "description": "Start date in YYYY-MM-DD format.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "endDate": {
+          "type": "string",
+          "description": "End date in YYYY-MM-DD format.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "allDay": {
+          "type": "boolean",
+          "description": "Whether the event spans the entire day."
+        },
+        "startTime": {
+          "type": "string",
+          "description": "Start time in HH:mm format when allDay is false.",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^\\d{2}:\\d{2}$"
+        },
+        "endTime": {
+          "type": "string",
+          "description": "End time in HH:mm format when allDay is false.",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^\\d{2}:\\d{2}$"
+        },
+        "reminderMinutes": {
+          "type": "number",
+          "description": "Reminder lead time in minutes (0, 10, 30, 60, 1440)."
+        },
+        "isLocked": {
+          "type": "boolean",
+          "description": "Whether this event is locked against drag-and-drop or date moving."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the event was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the event was last updated."
+        }
+      },
+      "required": [
+        "calendarId",
+        "title",
+        "category",
+        "cellColor",
+        "images",
+        "startDate",
+        "endDate",
+        "allDay",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SharedCalendarPreferences": {
+      "title": "SharedCalendarPreferences",
+      "description": "Shared display settings and quick links synced across devices in the central workspace.",
+      "type": "object",
+      "properties": {
+        "calendarId": {
+          "type": "string",
+          "description": "Workspace identifier (must be 'main').",
+          "enum": ["main"]
+        },
+        "weekStartsOn": {
+          "type": "number",
+          "description": "0 for Sunday, 1 for Monday."
+        },
+        "useBuddhistEra": {
+          "type": "boolean",
+          "description": "Whether to display Buddhist Era (พ.ศ.) years."
+        },
+        "showHolidays": {
+          "type": "boolean",
+          "description": "Whether to show Thai public holidays."
+        },
+        "isBoardLocked": {
+          "type": "boolean",
+          "description": "Whether drag-and-drop moving is locked across the entire calendar."
+        },
+        "quickLinks": {
+          "type": "array",
+          "description": "Saved calendar-wide quick links (max 12 items, each with label <= 80 chars and http/https url <= 500 chars)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "calendarId",
+        "weekStartsOn",
+        "useBuddhistEra",
+        "showHolidays",
+        "updatedAt"
+      ]
+    },
     "CalendarEvent": {
       "title": "CalendarEvent",
       "description": "A personal calendar event or visual day entry owned by a user, with compressed thumbnail images.",
@@ -192,23 +368,41 @@
     }
   },
   "firestore": {
+    "/calendars/{calendarId}": {
+      "schema": {
+        "$ref": "#/entities/SharedCalendar"
+      },
+      "description": "Central shared calendar workspace root document (calendarId = 'main')."
+    },
+    "/calendars/{calendarId}/events/{eventId}": {
+      "schema": {
+        "$ref": "#/entities/SharedCalendarEvent"
+      },
+      "description": "Central shared calendar events synced in real time across all devices without login."
+    },
+    "/calendars/{calendarId}/preferences/settings": {
+      "schema": {
+        "$ref": "#/entities/SharedCalendarPreferences"
+      },
+      "description": "Central shared calendar display settings and quick links."
+    },
     "/users/{userId}": {
       "schema": {
         "$ref": "#/entities/UserProfile"
       },
-      "description": "Owner-only root document for {userId} so user collections appear cleanly in Firestore."
+      "description": "Legacy owner-only root document for {userId}."
     },
     "/users/{userId}/events/{eventId}": {
       "schema": {
         "$ref": "#/entities/CalendarEvent"
       },
-      "description": "Personal calendar events belonging exclusively to {userId}."
+      "description": "Legacy personal calendar events belonging exclusively to {userId}."
     },
     "/users/{userId}/preferences/settings": {
       "schema": {
         "$ref": "#/entities/UserPreferences"
       },
-      "description": "Calendar UI and regional preferences for {userId}."
+      "description": "Legacy personal UI and regional preferences for {userId}."
     }
   }
 }

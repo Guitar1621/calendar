@@ -1,0 +1,31 @@
+{
+  "id": "/calendar/",
+  "name": "วันเวลา — ปฏิทินและตารางเวลา",
+  "short_name": "วันเวลา",
+  "description": "เว็บแอปพลิเคชันปฏิทินและจัดการตารางเวลาร่วมกันแบบเรียลไทม์ รองรับมุมมองรายเดือน รายสัปดาห์ รายวัน และกำหนดการ",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#2563eb",
+  "icons": [
+    {
+      "src": "./pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

@@ -1,18 +1,12 @@
-import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
 import {
   Calendar,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
-  Cloud,
   Columns3,
-  Copy,
-  ExternalLink,
   Link2,
   ListTodo,
   Lock,
-  LogIn,
-  LogOut,
   Menu,
   Plus,
   Search,
@@ -30,27 +24,25 @@ import { ImportLinkModal } from './components/ImportLinkModal';
 import { MonthView } from './components/MonthView';
 import { Sidebar } from './components/Sidebar';
 import { TimeGridView } from './components/TimeGridView';
-import { auth, googleProvider } from './firebase';
 import {
-  createEventInFirestore,
+  createSharedEventInFirestore,
   DEFAULT_PREFERENCES,
-  deleteEventInFirestore,
-  ensureUserProfileInFirestore,
+  deleteSharedEventInFirestore,
+  ensureSharedCalendarInitialized,
   getRetentionCutoffDateStr,
   getStorageStats,
   isEventExpired,
-  isSampleEventId,
-  loadLocalEvents,
+  loadLegacyUnsyncedLocalEvents,
   loadLocalPreferences,
-  loadPreferencesFromFirestore,
-  purgeExpiredEventsFromFirestore,
-  saveLocalEvents,
+  markLegacyLocalEventsMigrated,
+  purgeExpiredSharedEventsFromFirestore,
   saveLocalPreferences,
-  savePreferencesToFirestore,
-  seedSampleEventsToFirestore,
-  subscribeUserEvents,
-  syncLocalEventsToFirestore,
-  updateEventInFirestore,
+  saveSharedPreferencesToFirestore,
+  seedSampleEventsToSharedFirestore,
+  subscribeSharedEvents,
+  subscribeSharedPreferences,
+  syncLocalEventsToSharedFirestore,
+  updateSharedEventInFirestore,
 } from './services/calendarStorage';
 import {
   CalendarCategory,
@@ -96,17 +88,12 @@ interface UndoMoveState {
 }
 
 export default function App() {
-  const [user, setUser] = useState<User | null>(null);
-  const [authReady, setAuthReady] = useState(false);
-
   const [viewMode, setViewMode] = useState<CalendarViewMode>('month');
   const [currentDate, setCurrentDate] = useState<Date>(() => new Date());
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayStr());
 
-  const initialLocalLoad = useMemo(() => loadLocalEvents(), []);
-  const [localEvents, setLocalEvents] = useState<CalendarEvent[]>(initialLocalLoad.events);
   const [cloudEvents, setCloudEvents] = useState<CalendarEvent[]>([]);
-  const [cloudLoading, setCloudLoading] = useState(false);
+  const [cloudLoading, setCloudLoading] = useState(true);
 
   const [preferences, setPreferences] = useState<UserPreferences>(() =>
     loadLocalPreferences()
@@ -124,7 +111,6 @@ export default function App() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
-  const [cloudMenuOpen, setCloudMenuOpen] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   // Create / Edit / Import Modals state
@@ -147,18 +133,11 @@ export default function App() {
     initialIndex: 0,
   });
 
-  const [notice, setNotice] = useState<string | null>(() =>
-    initialLocalLoad.purgedCount > 0
-      ? `ล้างกิจกรรมที่เก่าเกิน 1 ปีอัตโนมัติจำนวน ${initialLocalLoad.purgedCount} รายการ`
-      : null
-  );
+  const [notice, setNotice] = useState<string | null>(null);
   const [undoMove, setUndoMove] = useState<UndoMoveState | null>(null);
-  const [isSyncingLocal, setIsSyncingLocal] = useState(false);
+  const [isSeedingSamples, setIsSeedingSamples] = useState(false);
   const [isPurgingExpired, setIsPurgingExpired] = useState(false);
-  const [unauthorizedDomain, setUnauthorizedDomain] = useState<string | null>(null);
-  const [copiedDomain, setCopiedDomain] = useState(false);
-  const hasAutoPurgedCloudRef = useRef<string | null>(null);
-  const autoSyncedUidRef = useRef<string | null>(null);
+  const hasAutoPurgedCloudRef = useRef(false);
 
   // Sync dark mode class on <html>
   useEffect(() => {
@@ -170,76 +149,82 @@ export default function App() {
     }
   }, [preferences.theme]);
 
-  // Listen to Firebase Auth state
+  // Connect directly to Central Shared Cloud Workspace (no login required)
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
-      setUser(nextUser);
-      setAuthReady(true);
-      if (nextUser) {
-        setUnauthorizedDomain(null);
-      } else {
-        hasAutoPurgedCloudRef.current = null;
-        autoSyncedUidRef.current = null;
-      }
-    });
-    return unsubscribe;
-  }, []);
+    let active = true;
+    const initialPrefs = loadLocalPreferences();
 
-  // Load Firestore events & preferences when authenticated
-  const uid = user?.uid;
-  const userDisplayName = user?.displayName || '';
-  useEffect(() => {
-    if (!authReady || !uid) {
-      setCloudEvents([]);
-      setRemotePrefsExist(false);
-      return;
-    }
+    ensureSharedCalendarInitialized(initialPrefs)
+      .then(() => {
+        if (active) setRemotePrefsExist(true);
+      })
+      .catch(() => {
+        if (active) {
+          setNotice(
+            'ไม่สามารถสร้างตารางข้อมูลเริ่มต้นบน Firebase Cloud ได้ กรุณาตรวจสอบการเชื่อมต่อ'
+          );
+        }
+      });
 
-    setCloudLoading(true);
-    const unsubEvents = subscribeUserEvents(
-      uid,
+    const unsubEvents = subscribeSharedEvents(
       (items) => {
+        if (!active) return;
         setCloudEvents(items);
         setCloudLoading(false);
       },
       () => {
+        if (!active) return;
         setCloudLoading(false);
         setNotice(
-          'ไม่สามารถเชื่อมต่อฐานข้อมูล Firebase Cloud ได้ชั่วคราว กรุณาตรวจสอบอินเทอร์เน็ตหรือลองใหม่อีกครั้ง'
+          'ไม่สามารถเชื่อมต่อฐานข้อมูล Firebase Cloud ได้ชั่วคราว กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่อีกครั้ง'
         );
       }
     );
 
-    ensureUserProfileInFirestore(uid, userDisplayName).catch(() => {
-      // Handled silently unless preferences also fail
+    const unsubPrefs = subscribeSharedPreferences((remotePrefs) => {
+      if (!active) return;
+      if (!remotePrefs) {
+        setRemotePrefsExist(false);
+        return;
+      }
+      setRemotePrefsExist(true);
+      setPreferences((prev) => {
+        const merged: UserPreferences = {
+          ...prev,
+          ...remotePrefs,
+          theme: prev.theme,
+        };
+        saveLocalPreferences(merged);
+        return merged;
+      });
     });
 
-    loadPreferencesFromFirestore(uid)
-      .then(({ prefs, exists }) => {
-        setRemotePrefsExist(exists);
-        if (exists) {
-          setPreferences(prefs);
-        } else {
-          savePreferencesToFirestore(uid, prefs, false)
-            .then(() => setRemotePrefsExist(true))
-            .catch(() => {
-              setNotice('ไม่สามารถบันทึกการตั้งค่าเริ่มต้นลง Firebase Cloud ได้');
-            });
-        }
-      })
-      .catch(() => {
-        // Keep current preferences on read error
-      });
+    // Migrate any custom local events created before central cloud mode once
+    const legacyLocal = loadLegacyUnsyncedLocalEvents();
+    if (legacyLocal.length > 0) {
+      syncLocalEventsToSharedFirestore(legacyLocal)
+        .then((count) => {
+          markLegacyLocalEventsMigrated();
+          if (active && count > 0) {
+            setNotice(`ย้ายกิจกรรมเดิมในเครื่องจำนวน ${count} รายการขึ้นระบบคลาวด์กลางแล้ว`);
+          }
+        })
+        .catch(() => {
+          // Retry on next load if offline
+        });
+    }
 
     return () => {
+      active = false;
       unsubEvents();
+      unsubPrefs();
     };
-  }, [authReady, uid, userDisplayName]);
+  }, []);
 
-  // Automatic 1-year retention purge for Firestore (runs once per signed-in session)
+  // Automatic 1-year retention purge for Firestore (runs once per session)
   useEffect(() => {
-    if (!uid || cloudLoading || hasAutoPurgedCloudRef.current === uid) return;
-    hasAutoPurgedCloudRef.current = uid;
+    if (cloudLoading || hasAutoPurgedCloudRef.current) return;
+    hasAutoPurgedCloudRef.current = true;
 
     const cutoff = getRetentionCutoffDateStr();
     const expiredIds = cloudEvents
@@ -247,7 +232,7 @@ export default function App() {
       .map((ev) => ev.id);
 
     if (expiredIds.length > 0) {
-      purgeExpiredEventsFromFirestore(uid, expiredIds)
+      purgeExpiredSharedEventsFromFirestore(expiredIds)
         .then((purged) => {
           if (purged > 0) {
             setUndoMove(null);
@@ -258,65 +243,13 @@ export default function App() {
           // Handled inside storage helper
         });
     }
-  }, [uid, cloudLoading, cloudEvents]);
+  }, [cloudLoading, cloudEvents]);
 
-  const syncableLocalEvents = useMemo(
-    () => localEvents.filter((ev) => !isSampleEventId(ev.id)),
-    [localEvents]
-  );
-
-  // Clear untouched auto-seeded sample events when signed in with cloud data on a new device
-  useEffect(() => {
-    if (
-      uid &&
-      !cloudLoading &&
-      cloudEvents.length > 0 &&
-      localEvents.length > 0 &&
-      syncableLocalEvents.length === 0
-    ) {
-      setLocalEvents([]);
-      saveLocalEvents([]);
-    }
-  }, [uid, cloudLoading, cloudEvents.length, localEvents.length, syncableLocalEvents.length]);
-
-  // Automatically sync locally created/edited events to Firebase Cloud right after sign-in
-  useEffect(() => {
-    if (
-      !uid ||
-      cloudLoading ||
-      isSyncingLocal ||
-      syncableLocalEvents.length === 0 ||
-      autoSyncedUidRef.current === uid
-    ) {
-      return;
-    }
-    autoSyncedUidRef.current = uid;
-    setIsSyncingLocal(true);
-    syncLocalEventsToFirestore(uid, syncableLocalEvents)
-      .then((count) => {
-        setLocalEvents([]);
-        saveLocalEvents([]);
-        if (count > 0) {
-          setNotice(
-            `เชื่อมและซิงค์ ${count} กิจกรรมขึ้น Firebase Cloud อัตโนมัติแล้ว`
-          );
-        }
-      })
-      .catch(() => {
-        // Keep syncableLocalEvents so user can retry manually if offline
-      })
-      .finally(() => {
-        setIsSyncingLocal(false);
-      });
-  }, [uid, cloudLoading, isSyncingLocal, syncableLocalEvents]);
-
-  const activeEvents = user ? cloudEvents : localEvents;
-
-  const storageStats = useMemo(() => getStorageStats(activeEvents), [activeEvents]);
+  const storageStats = useMemo(() => getStorageStats(cloudEvents), [cloudEvents]);
 
   const filteredEvents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return activeEvents.filter((ev) => {
+    return cloudEvents.filter((ev) => {
       if (!visibleCategories[ev.category]) return false;
       if (!q) return true;
       return (
@@ -326,7 +259,7 @@ export default function App() {
         (ev.links || []).some((lnk) => lnk.toLowerCase().includes(q))
       );
     });
-  }, [activeEvents, visibleCategories, searchQuery]);
+  }, [cloudEvents, visibleCategories, searchQuery]);
 
   const popupDayEvents = useMemo(() => {
     if (!popupState.isOpen) return [];
@@ -348,25 +281,28 @@ export default function App() {
 
   const handleUpdatePreferences = useCallback(
     async (patch: Partial<UserPreferences>) => {
+      const onlyLocalTheme =
+        Object.keys(patch).length === 1 && patch.theme !== undefined;
+
       setPreferences((prev) => {
         const next: UserPreferences = { ...DEFAULT_PREFERENCES, ...prev, ...patch };
         saveLocalPreferences(next);
-        if (uid) {
-          savePreferencesToFirestore(uid, next, remotePrefsExist)
+        if (!onlyLocalTheme) {
+          saveSharedPreferencesToFirestore(next, remotePrefsExist)
             .then(() => setRemotePrefsExist(true))
             .catch(() => {
-              // Error handled in storage layer
+              setNotice('ไม่สามารถบันทึกการตั้งค่าลงคลาวด์กลางได้ กรุณาลองใหม่');
             });
         }
         return next;
       });
     },
-    [uid, remotePrefsExist]
+    [remotePrefsExist]
   );
 
   const handleManualPurgeExpired = async () => {
     const cutoff = getRetentionCutoffDateStr();
-    const expired = activeEvents.filter((ev) => isEventExpired(ev, cutoff));
+    const expired = cloudEvents.filter((ev) => isEventExpired(ev, cutoff));
     setUndoMove(null);
     if (expired.length === 0) {
       setNotice('ไม่มีกิจกรรมที่เก่าเกิน 1 ปี ทุกข้อมูลอยู่ในช่วงเวลาที่กำหนด');
@@ -375,20 +311,10 @@ export default function App() {
 
     setIsPurgingExpired(true);
     try {
-      if (uid) {
-        const deleted = await purgeExpiredEventsFromFirestore(
-          uid,
-          expired.map((e) => e.id)
-        );
-        setNotice(`ล้างกิจกรรมที่เก่าเกิน 1 ปีเรียบร้อยแล้วจำนวน ${deleted} รายการ`);
-      } else {
-        setLocalEvents((prev) => {
-          const next = prev.filter((ev) => !isEventExpired(ev, cutoff));
-          saveLocalEvents(next);
-          return next;
-        });
-        setNotice(`ล้างกิจกรรมที่เก่าเกิน 1 ปีเรียบร้อยแล้วจำนวน ${expired.length} รายการ`);
-      }
+      const deleted = await purgeExpiredSharedEventsFromFirestore(
+        expired.map((e) => e.id)
+      );
+      setNotice(`ล้างกิจกรรมที่เก่าเกิน 1 ปีเรียบร้อยแล้วจำนวน ${deleted} รายการ`);
     } catch {
       setNotice('เกิดข้อผิดพลาดขณะล้างข้อมูลเก่า');
     } finally {
@@ -457,24 +383,27 @@ export default function App() {
     [openCreateModal]
   );
 
-  const openSingleEventPopup = useCallback((ev: CalendarEvent) => {
-    setSelectedDate(ev.startDate);
-    const sameDayEvents = filteredEvents
-      .filter((item) => isDateInRange(ev.startDate, item.startDate, item.endDate))
-      .sort((a, b) => {
-        if (a.allDay !== b.allDay) return a.allDay ? -1 : 1;
-        return a.startTime.localeCompare(b.startTime);
+  const openSingleEventPopup = useCallback(
+    (ev: CalendarEvent) => {
+      setSelectedDate(ev.startDate);
+      const sameDayEvents = filteredEvents
+        .filter((item) => isDateInRange(ev.startDate, item.startDate, item.endDate))
+        .sort((a, b) => {
+          if (a.allDay !== b.allDay) return a.allDay ? -1 : 1;
+          return a.startTime.localeCompare(b.startTime);
+        });
+      const idx = Math.max(
+        0,
+        sameDayEvents.findIndex((item) => item.id === ev.id)
+      );
+      setPopupState({
+        isOpen: true,
+        dateStr: ev.startDate,
+        initialIndex: idx,
       });
-    const idx = Math.max(
-      0,
-      sameDayEvents.findIndex((item) => item.id === ev.id)
-    );
-    setPopupState({
-      isOpen: true,
-      dateStr: ev.startDate,
-      initialIndex: idx,
-    });
-  }, [filteredEvents]);
+    },
+    [filteredEvents]
+  );
 
   const openHolidayModal = useCallback((holiday: ThaiHoliday) => {
     setEditingEvent(null);
@@ -493,35 +422,13 @@ export default function App() {
         setNotice('กิจกรรมที่มีวันที่เก่ากว่า 1 ปีจะไม่ถูกเก็บถาวรตามนโยบายประหยัดพื้นที่');
       }
 
-      if (uid) {
-        if (existingId) {
-          await updateEventInFirestore(uid, existingId, data);
-        } else {
-          await createEventInFirestore(uid, data);
-        }
-        return;
+      if (existingId) {
+        await updateSharedEventInFirestore(existingId, data);
+      } else {
+        await createSharedEventInFirestore(data);
       }
-
-      setLocalEvents((prev) => {
-        let next: CalendarEvent[];
-        if (existingId) {
-          const promotedId = isSampleEventId(existingId) ? crypto.randomUUID() : existingId;
-          next = prev.map((ev) =>
-            ev.id === existingId ? { ...ev, ...data, id: promotedId } : ev
-          );
-        } else {
-          const newEvent: CalendarEvent = {
-            id: crypto.randomUUID(),
-            ownerId: 'local',
-            ...data,
-          };
-          next = [...prev, newEvent];
-        }
-        saveLocalEvents(next);
-        return next;
-      });
     },
-    [uid]
+    []
   );
 
   const handleMoveEvent = useCallback(
@@ -532,7 +439,7 @@ export default function App() {
         return;
       }
 
-      const target = activeEvents.find((ev) => ev.id === eventId);
+      const target = cloudEvents.find((ev) => ev.id === eventId);
       if (!target) return;
 
       if (target.isLocked) {
@@ -575,6 +482,56 @@ export default function App() {
         prevEndTime: target.endTime,
       };
 
+      try {
+        await handleSaveEvent(
+          {
+            title: target.title,
+            description: target.description,
+            location: target.location,
+            links: target.links || [],
+            category: target.category,
+            cellColor: target.cellColor,
+            images: target.images,
+            startDate: nextStartDate,
+            endDate: nextEndDate,
+            allDay: target.allDay,
+            startTime: nextStartTime,
+            endTime: nextEndTime,
+            reminderMinutes: target.reminderMinutes,
+            isLocked: Boolean(target.isLocked),
+          },
+          target.id
+        );
+
+        setSelectedDate(nextStartDate);
+        setUndoMove(prevSnapshot);
+        const targetLabel = formatThaiDateShort(nextStartDate, preferences.useBuddhistEra);
+        setNotice(
+          `ย้าย "${target.title}" ไปวันที่ ${targetLabel}${
+            targetStartTime && !target.allDay ? ` เวลา ${nextStartTime}` : ''
+          } แล้ว`
+        );
+      } catch {
+        setNotice('ไม่สามารถย้ายกิจกรรมบนคลาวด์ได้ กรุณาลองใหม่');
+      }
+    },
+    [
+      cloudEvents,
+      handleSaveEvent,
+      preferences.isBoardLocked,
+      preferences.useBuddhistEra,
+    ]
+  );
+
+  const handleUndoMove = async () => {
+    if (!undoMove) return;
+    const target = cloudEvents.find((ev) => ev.id === undoMove.eventId);
+    const snapshot = undoMove;
+    setUndoMove(null);
+    setNotice(null);
+    if (!target) return;
+
+    try {
       await handleSaveEvent(
         {
           title: target.title,
@@ -584,62 +541,20 @@ export default function App() {
           category: target.category,
           cellColor: target.cellColor,
           images: target.images,
-          startDate: nextStartDate,
-          endDate: nextEndDate,
+          startDate: snapshot.prevStartDate,
+          endDate: snapshot.prevEndDate,
           allDay: target.allDay,
-          startTime: nextStartTime,
-          endTime: nextEndTime,
+          startTime: snapshot.prevStartTime,
+          endTime: snapshot.prevEndTime,
           reminderMinutes: target.reminderMinutes,
           isLocked: Boolean(target.isLocked),
         },
         target.id
       );
-
-      setSelectedDate(nextStartDate);
-      setUndoMove(prevSnapshot);
-      const targetLabel = formatThaiDateShort(nextStartDate, preferences.useBuddhistEra);
-      setNotice(
-        `ย้าย "${target.title}" ไปวันที่ ${targetLabel}${
-          targetStartTime && !target.allDay ? ` เวลา ${nextStartTime}` : ''
-        } แล้ว`
-      );
-    },
-    [
-      activeEvents,
-      handleSaveEvent,
-      preferences.isBoardLocked,
-      preferences.useBuddhistEra,
-    ]
-  );
-
-  const handleUndoMove = async () => {
-    if (!undoMove) return;
-    const target = activeEvents.find((ev) => ev.id === undoMove.eventId);
-    const snapshot = undoMove;
-    setUndoMove(null);
-    setNotice(null);
-    if (!target) return;
-
-    await handleSaveEvent(
-      {
-        title: target.title,
-        description: target.description,
-        location: target.location,
-        links: target.links || [],
-        category: target.category,
-        cellColor: target.cellColor,
-        images: target.images,
-        startDate: snapshot.prevStartDate,
-        endDate: snapshot.prevEndDate,
-        allDay: target.allDay,
-        startTime: snapshot.prevStartTime,
-        endTime: snapshot.prevEndTime,
-        reminderMinutes: target.reminderMinutes,
-        isLocked: Boolean(target.isLocked),
-      },
-      target.id
-    );
-    setSelectedDate(snapshot.prevStartDate);
+      setSelectedDate(snapshot.prevStartDate);
+    } catch {
+      setNotice('ไม่สามารถย้อนกลับการย้ายวันได้ กรุณาลองใหม่');
+    }
   };
 
   const handleQuickUpdateEvent = async (
@@ -664,90 +579,33 @@ export default function App() {
       reminderMinutes: ev.reminderMinutes,
       isLocked: patch.isLocked ?? Boolean(ev.isLocked),
     };
-    await handleSaveEvent(merged, ev.id);
+    try {
+      await handleSaveEvent(merged, ev.id);
+    } catch {
+      setNotice('ไม่สามารถอัปเดตข้อมูลบนคลาวด์ได้ กรุณาลองใหม่');
+    }
   };
 
   const handleDeleteEvent = async (eventId: string) => {
-    if (uid) {
-      await deleteEventInFirestore(uid, eventId);
-      return;
-    }
-    setLocalEvents((prev) => {
-      const next = prev.filter((ev) => ev.id !== eventId);
-      saveLocalEvents(next);
-      return next;
-    });
-  };
-
-  const handleSignIn = async () => {
-    setUndoMove(null);
-    setNotice(null);
-    setUnauthorizedDomain(null);
-    setCloudMenuOpen(false);
     try {
-      await signInWithPopup(auth, googleProvider);
-    } catch (err) {
-      const code = (err as { code?: string })?.code;
-      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        return;
-      }
-      if (code === 'auth/unauthorized-domain') {
-        setUnauthorizedDomain(window.location.hostname);
-      } else if (code === 'auth/popup-blocked') {
-        setNotice(
-          'เบราว์เซอร์บล็อกหน้าต่างเข้าสู่ระบบ กรุณาอนุญาต Pop-up แล้วลองอีกครั้ง'
-        );
-      } else {
-        setNotice('ไม่สามารถเข้าสู่ระบบด้วย Google ได้ กรุณาลองใหม่อีกครั้ง');
-      }
-    }
-  };
-
-  const handleSignOut = async () => {
-    setUndoMove(null);
-    setNotice(null);
-    setCloudMenuOpen(false);
-    try {
-      await signOut(auth);
+      await deleteSharedEventInFirestore(eventId);
     } catch {
-      setNotice('เกิดข้อผิดพลาดขณะออกจากระบบ');
-    }
-  };
-
-  const handleSyncLocalToCloud = async () => {
-    if (!uid || syncableLocalEvents.length === 0) return;
-    setIsSyncingLocal(true);
-    setUndoMove(null);
-    setNotice(null);
-    try {
-      const count = await syncLocalEventsToFirestore(uid, syncableLocalEvents);
-      if (!remotePrefsExist) {
-        await savePreferencesToFirestore(uid, preferences, false).catch(() => {});
-        setRemotePrefsExist(true);
-      }
-      setLocalEvents([]);
-      saveLocalEvents([]);
-      setNotice(`นำเข้า ${count} กิจกรรมขึ้น Firebase Cloud เรียบร้อยแล้ว สามารถเปิดซิงค์กับเครื่องอื่นได้ทันที`);
-    } catch {
-      setNotice('ไม่สามารถนำเข้าข้อมูลได้ กรุณาลองใหม่');
-    } finally {
-      setIsSyncingLocal(false);
+      setNotice('ไม่สามารถลบกิจกรรมบนคลาวด์ได้ กรุณาลองใหม่');
     }
   };
 
   const handleSeedCloudSamples = async () => {
-    if (!uid || isSyncingLocal) return;
-    setIsSyncingLocal(true);
+    if (isSeedingSamples) return;
+    setIsSeedingSamples(true);
     setUndoMove(null);
     setNotice(null);
-    setCloudMenuOpen(false);
     try {
-      const count = await seedSampleEventsToFirestore(uid);
-      setNotice(`สร้างข้อมูลกิจกรรมตัวอย่าง ${count} รายการในฐานข้อมูล Firebase Cloud แล้ว`);
+      const count = await seedSampleEventsToSharedFirestore();
+      setNotice(`สร้างข้อมูลกิจกรรมตัวอย่าง ${count} รายการในฐานข้อมูลคลาวด์กลางแล้ว`);
     } catch {
       setNotice('ไม่สามารถสร้างข้อมูลตัวอย่างลงฐานข้อมูลได้ กรุณาลองใหม่');
     } finally {
-      setIsSyncingLocal(false);
+      setIsSeedingSamples(false);
     }
   };
 
@@ -834,13 +692,6 @@ export default function App() {
         storageStats={storageStats}
         onManualPurgeExpired={handleManualPurgeExpired}
         isPurgingExpired={isPurgingExpired}
-        user={user}
-        authLoading={!authReady}
-        onSignIn={handleSignIn}
-        onSignOut={handleSignOut}
-        localEventCountForSync={user ? syncableLocalEvents.length : 0}
-        onSyncLocalToCloud={handleSyncLocalToCloud}
-        isSyncingLocal={isSyncingLocal}
       />
 
       {/* Main Workspace */}
@@ -918,13 +769,13 @@ export default function App() {
             </button>
 
             {/* Desktop Search */}
-            <div className="hidden md:block relative w-32 lg:w-36 xl:w-44">
+            <div className="hidden md:block relative w-36 lg:w-44 xl:w-52">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="ค้นหา..."
+                placeholder="ค้นหากิจกรรม..."
                 aria-label="ค้นหากิจกรรม"
                 className="w-full pl-9 pr-8 py-2 text-xs sm:text-sm bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
@@ -997,93 +848,6 @@ export default function App() {
               )}
             </button>
 
-            {/* Firebase Cloud Connect / Status Button (Always accessible on mobile & desktop) */}
-            {authReady && (
-              <div className="relative shrink-0">
-                {user ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setCloudMenuOpen((v) => !v)}
-                      title={`ซิงค์ Firebase Cloud: ${user.email || user.displayName}`}
-                      aria-label="สถานะการซิงค์ Firebase Cloud"
-                      className="inline-flex items-center gap-1.5 h-10 md:h-auto px-2 md:px-2.5 md:py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800/80 bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/70 dark:hover:bg-emerald-900/50 transition-colors"
-                    >
-                      {user.photoURL ? (
-                        <img
-                          src={user.photoURL}
-                          alt={user.displayName || 'บัญชีผู้ใช้'}
-                          referrerPolicy="no-referrer"
-                          className="w-6 h-6 rounded-full object-cover shrink-0"
-                        />
-                      ) : (
-                        <Cloud className="w-4 h-4 shrink-0" />
-                      )}
-                      <span className="hidden xl:inline text-xs font-medium max-w-[110px] truncate">
-                        คลาวด์พร้อมใช้
-                      </span>
-                    </button>
-
-                    {cloudMenuOpen && (
-                      <>
-                        <div
-                          className="fixed inset-0 z-30"
-                          onClick={() => setCloudMenuOpen(false)}
-                          aria-hidden="true"
-                        />
-                        <div className="absolute right-0 mt-2 w-64 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xl p-3.5 z-40 space-y-3">
-                          <div className="flex items-center gap-2.5">
-                            {user.photoURL ? (
-                              <img
-                                src={user.photoURL}
-                                alt={user.displayName || 'บัญชีผู้ใช้'}
-                                referrerPolicy="no-referrer"
-                                className="w-9 h-9 rounded-full object-cover shrink-0"
-                              />
-                            ) : (
-                              <div className="w-9 h-9 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
-                                <Cloud className="w-4 h-4" />
-                              </div>
-                            )}
-                            <div className="min-w-0">
-                              <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
-                                {user.displayName || 'บัญชี Google'}
-                              </p>
-                              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                                {user.email}
-                              </p>
-                            </div>
-                          </div>
-                          <div className="px-2.5 py-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200/80 dark:border-emerald-800/60 text-[11px] text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
-                            <Cloud className="w-3.5 h-3.5 shrink-0" />
-                            <span>ซิงค์ข้อมูล Firebase Cloud อัตโนมัติทุกเครื่อง</span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={handleSignOut}
-                            className="w-full min-h-[40px] flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg border border-slate-200 dark:border-slate-800 transition-colors"
-                          >
-                            <LogOut className="w-3.5 h-3.5" />
-                            <span>ออกจากระบบ</span>
-                          </button>
-                        </div>
-                      </>
-                    )}
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleSignIn}
-                    title="เชื่อมต่อ Firebase Cloud ด้วย Google เพื่อซิงค์ข้ามอุปกรณ์"
-                    className="inline-flex items-center gap-1.5 h-10 md:h-auto px-2.5 md:px-3 md:py-2 text-xs font-semibold rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-colors whitespace-nowrap shrink-0"
-                  >
-                    <LogIn className="w-4 h-4 shrink-0" />
-                    <span className="hidden sm:inline">เชื่อมต่อคลาวด์</span>
-                  </button>
-                )}
-              </div>
-            )}
-
             {/* Desktop Primary Actions */}
             <button
               type="button"
@@ -1140,37 +904,19 @@ export default function App() {
           </div>
         )}
 
-        {/* Pending Cloud Sync Banner (Only when user has real created/edited local events) */}
-        {user && !cloudLoading && syncableLocalEvents.length > 0 && (
-          <div className="px-3 sm:px-6 py-2 bg-emerald-50 dark:bg-emerald-950/50 border-b border-emerald-200 dark:border-emerald-800 flex items-center justify-between gap-3 text-xs font-medium text-emerald-900 dark:text-emerald-200 shrink-0">
-            <span className="truncate">
-              พบกิจกรรมในเครื่อง {syncableLocalEvents.length} รายการ (ยังไม่ได้ซิงค์ขึ้นคลาวด์)
-            </span>
-            <button
-              type="button"
-              onClick={handleSyncLocalToCloud}
-              disabled={isSyncingLocal}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-semibold whitespace-nowrap shrink-0 disabled:opacity-60"
-            >
-              <UploadCloud className="w-3.5 h-3.5" />
-              <span>{isSyncingLocal ? 'กำลังซิงค์...' : 'ซิงค์ขึ้นคลาวด์'}</span>
-            </button>
-          </div>
-        )}
-
-        {/* Empty Cloud Calendar Quick Seed Banner */}
-        {user && !cloudLoading && cloudEvents.length === 0 && syncableLocalEvents.length === 0 && (
+        {/* Empty Central Cloud Quick Seed Banner */}
+        {!cloudLoading && cloudEvents.length === 0 && (
           <div className="px-3 sm:px-6 py-2 bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700 dark:text-slate-300 shrink-0">
-            <span>เชื่อมต่อคลาวด์แล้ว (ยังไม่มีกิจกรรมในฐานข้อมูล)</span>
+            <span>เชื่อมต่อฐานข้อมูลคลาวด์กลางแล้ว (ยังไม่มีกิจกรรมในตาราง)</span>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={handleSeedCloudSamples}
-                disabled={isSyncingLocal}
+                disabled={isSeedingSamples}
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 font-medium whitespace-nowrap disabled:opacity-60"
               >
                 <UploadCloud className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                <span>{isSyncingLocal ? 'กำลังสร้าง...' : 'เพิ่มตัวอย่างลงคลาวด์'}</span>
+                <span>{isSeedingSamples ? 'กำลังสร้าง...' : 'เพิ่มตัวอย่างลงตาราง'}</span>
               </button>
               <button
                 type="button"
@@ -1179,59 +925,6 @@ export default function App() {
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>สร้างกิจกรรม</span>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Actionable Unauthorized Domain Banner */}
-        {unauthorizedDomain && (
-          <div className="px-3 sm:px-6 py-2.5 bg-amber-50 dark:bg-amber-950/60 border-b border-amber-200 dark:border-amber-800 flex flex-wrap items-center justify-between gap-2.5 text-xs text-amber-950 dark:text-amber-100 shrink-0">
-            <div className="min-w-0 space-y-0.5">
-              <p className="font-semibold">
-                โดเมน <span className="font-mono-tabular underline">{unauthorizedDomain}</span> ยังไม่ได้รับอนุญาตให้ล็อกอิน Firebase
-              </p>
-              <p className="text-[11px] text-amber-800 dark:text-amber-300">
-                คัดลอกชื่อโดเมนนี้ไปเพิ่มใน Firebase Authentication → Settings → Authorized domains แล้วกดลองใหม่ได้เลย
-              </p>
-            </div>
-            <div className="flex items-center gap-1.5 flex-wrap shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard?.writeText(unauthorizedDomain).then(() => {
-                    setCopiedDomain(true);
-                    window.setTimeout(() => setCopiedDomain(false), 2000);
-                  });
-                }}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900 hover:bg-amber-100 dark:hover:bg-amber-900/60 font-medium whitespace-nowrap"
-              >
-                <Copy className="w-3.5 h-3.5" />
-                <span>{copiedDomain ? 'คัดลอกแล้ว' : 'คัดลอกโดเมน'}</span>
-              </button>
-              <a
-                href="https://console.firebase.google.com/project/elite-album-z6vp2/authentication/settings"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-amber-600 hover:bg-amber-700 text-white font-semibold whitespace-nowrap"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                <span>เปิดตั้งค่า Firebase</span>
-              </a>
-              <button
-                type="button"
-                onClick={handleSignIn}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white font-semibold whitespace-nowrap"
-              >
-                <span>ลองอีกครั้ง</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setUnauthorizedDomain(null)}
-                aria-label="ปิดคำแนะนำ"
-                className="p-1.5 hover:bg-amber-200/60 dark:hover:bg-amber-900 rounded"
-              >
-                <X className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
@@ -1269,7 +962,7 @@ export default function App() {
 
         {/* Active Calendar Viewport */}
         <main className="flex-1 min-h-0 overflow-hidden relative">
-          {user && cloudLoading ? (
+          {cloudLoading ? (
             <div className="h-full p-3 sm:p-6 grid grid-cols-7 gap-1.5 sm:gap-2">
               {Array.from({ length: 35 }).map((_, i) => (
                 <div
@@ -1391,7 +1084,7 @@ export default function App() {
           await handleSaveEvent(data);
           setSelectedDate(data.startDate);
           setCurrentDate(parseDateStr(data.startDate));
-          setNotice(`เพิ่มอีเวนต์ "${data.title}" จากลิงก์ลงปฏิทินแล้ว`);
+          setNotice(`เพิ่มอีเวนต์ "${data.title}" จากลิงก์ลงคลาวด์กลางแล้ว`);
         }}
       />
 

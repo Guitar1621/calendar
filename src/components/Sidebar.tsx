@@ -1,17 +1,13 @@
-import { User } from 'firebase/auth';
 import {
   Check,
   Cloud,
   Database,
   ExternalLink,
   Link2,
-  LogIn,
-  LogOut,
   Moon,
   Plus,
   Sun,
   Trash2,
-  UploadCloud,
   X,
 } from 'lucide-react';
 import { FormEvent, useState } from 'react';
@@ -46,13 +42,6 @@ interface SidebarProps {
   };
   onManualPurgeExpired: () => void;
   isPurgingExpired: boolean;
-  user: User | null;
-  authLoading: boolean;
-  onSignIn: () => void;
-  onSignOut: () => void;
-  localEventCountForSync: number;
-  onSyncLocalToCloud: () => void;
-  isSyncingLocal: boolean;
 }
 
 export function Sidebar({
@@ -68,13 +57,6 @@ export function Sidebar({
   storageStats,
   onManualPurgeExpired,
   isPurgingExpired,
-  user,
-  authLoading,
-  onSignIn,
-  onSignOut,
-  localEventCountForSync,
-  onSyncLocalToCloud,
-  isSyncingLocal,
 }: SidebarProps) {
   const categories = Object.values(CATEGORY_META);
   const quickLinks = preferences.quickLinks || [];
@@ -447,77 +429,21 @@ export function Sidebar({
         </div>
       </div>
 
-      {/* Account & Firebase Cloud Sync Footer */}
-      <div className="p-4 border-t border-slate-200 dark:border-slate-800 shrink-0 space-y-2.5 pb-safe">
-        {authLoading ? (
-          <div className="h-11 rounded-lg bg-slate-200 dark:bg-slate-800 animate-pulse" />
-        ) : user ? (
-          <div className="space-y-2.5">
-            {localEventCountForSync > 0 && (
-              <button
-                type="button"
-                onClick={onSyncLocalToCloud}
-                disabled={isSyncingLocal}
-                className="w-full min-h-[44px] flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-colors disabled:opacity-60"
-              >
-                <UploadCloud className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">
-                  {isSyncingLocal
-                    ? 'กำลังนำเข้า...'
-                    : `นำเข้า ${localEventCountForSync} กิจกรรมในเครื่องขึ้นคลาวด์`}
-                </span>
-              </button>
-            )}
-            <div className="flex items-center justify-between gap-2.5">
-              <div className="flex items-center gap-2.5 min-w-0">
-                {user.photoURL ? (
-                  <img
-                    src={user.photoURL}
-                    alt={user.displayName || 'บัญชีผู้ใช้'}
-                    referrerPolicy="no-referrer"
-                    className="w-8 h-8 rounded-full border border-slate-200 dark:border-slate-700 object-cover shrink-0"
-                  />
-                ) : (
-                  <div className="w-8 h-8 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
-                    <Cloud className="w-4 h-4" />
-                  </div>
-                )}
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
-                    {user.displayName || user.email}
-                  </p>
-                  <p className="text-[11px] text-emerald-700 dark:text-emerald-400 flex items-center gap-1 truncate">
-                    <Cloud className="w-3 h-3 shrink-0" />
-                    <span>Firebase Cloud ซิงค์ข้ามเครื่อง</span>
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={onSignOut}
-                title="ออกจากระบบ"
-                aria-label="ออกจากระบบ"
-                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
-              >
-                <LogOut className="w-4 h-4" />
-              </button>
-            </div>
+      {/* Central Cloud Workspace Footer */}
+      <div className="p-4 border-t border-slate-200 dark:border-slate-800 shrink-0 pb-safe">
+        <div className="flex items-start gap-2.5 p-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/35 border border-emerald-200/80 dark:border-emerald-800/60">
+          <div className="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-900/70 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+            <Cloud className="w-4 h-4" />
           </div>
-        ) : (
-          <div className="space-y-2">
-            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-              เชื่อมต่อ Firebase Cloud ด้วยบัญชี Google เพื่อซิงค์ข้อมูลข้ามมือถือและคอมพิวเตอร์
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+              ระบบคลาวด์กลาง
             </p>
-            <button
-              type="button"
-              onClick={onSignIn}
-              className="w-full min-h-[44px] flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors whitespace-nowrap"
-            >
-              <LogIn className="w-4 h-4 shrink-0" />
-              <span>เชื่อมต่อคลาวด์ด้วย Google</span>
-            </button>
+            <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug mt-0.5">
+              บันทึกและอัปเดตทุกเครื่องเรียลไทม์โดยไม่ต้องล็อกอิน
+            </p>
           </div>
-        )}
+        </div>
       </div>
     </div>
   );
