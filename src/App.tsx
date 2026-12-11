@@ -33,6 +33,7 @@ import {
   createEventInFirestore,
   DEFAULT_PREFERENCES,
   deleteEventInFirestore,
+  ensureUserProfileInFirestore,
   getRetentionCutoffDateStr,
   getStorageStats,
   isEventExpired,
@@ -44,6 +45,7 @@ import {
   saveLocalEvents,
   saveLocalPreferences,
   savePreferencesToFirestore,
+  seedSampleEventsToFirestore,
   subscribeUserEvents,
   syncLocalEventsToFirestore,
   updateEventInFirestore,
@@ -177,6 +179,7 @@ export default function App() {
 
   // Load Firestore events & preferences when authenticated
   const uid = user?.uid;
+  const userDisplayName = user?.displayName || '';
   useEffect(() => {
     if (!authReady || !uid) {
       setCloudEvents([]);
@@ -199,6 +202,10 @@ export default function App() {
       }
     );
 
+    ensureUserProfileInFirestore(uid, userDisplayName).catch(() => {
+      // Handled silently unless preferences also fail
+    });
+
     loadPreferencesFromFirestore(uid)
       .then(({ prefs, exists }) => {
         setRemotePrefsExist(exists);
@@ -208,7 +215,7 @@ export default function App() {
           savePreferencesToFirestore(uid, prefs, false)
             .then(() => setRemotePrefsExist(true))
             .catch(() => {
-              // Ignore if write fails
+              setNotice('ไม่สามารถบันทึกการตั้งค่าเริ่มต้นลง Firebase Cloud ได้');
             });
         }
       })
@@ -219,7 +226,7 @@ export default function App() {
     return () => {
       unsubEvents();
     };
-  }, [authReady, uid]);
+  }, [authReady, uid, userDisplayName]);
 
   // Automatic 1-year retention purge for Firestore (runs once per signed-in session)
   useEffect(() => {
@@ -690,6 +697,22 @@ export default function App() {
     }
   };
 
+  const handleSeedCloudSamples = async () => {
+    if (!uid || isSyncingLocal) return;
+    setIsSyncingLocal(true);
+    setUndoMove(null);
+    setNotice(null);
+    setCloudMenuOpen(false);
+    try {
+      const count = await seedSampleEventsToFirestore(uid);
+      setNotice(`สร้างข้อมูลกิจกรรมตัวอย่าง ${count} รายการในฐานข้อมูล Firebase Cloud แล้ว`);
+    } catch {
+      setNotice('ไม่สามารถสร้างข้อมูลตัวอย่างลงฐานข้อมูลได้ กรุณาลองใหม่');
+    } finally {
+      setIsSyncingLocal(false);
+    }
+  };
+
   // Keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1094,6 +1117,32 @@ export default function App() {
               <UploadCloud className="w-3.5 h-3.5" />
               <span>{isSyncingLocal ? 'กำลังซิงค์...' : 'ซิงค์ขึ้นคลาวด์'}</span>
             </button>
+          </div>
+        )}
+
+        {/* Empty Cloud Calendar Quick Seed Banner */}
+        {user && !cloudLoading && cloudEvents.length === 0 && syncableLocalEvents.length === 0 && (
+          <div className="px-3 sm:px-6 py-2 bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700 dark:text-slate-300 shrink-0">
+            <span>เชื่อมต่อคลาวด์แล้ว (ยังไม่มีกิจกรรมในฐานข้อมูล)</span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleSeedCloudSamples}
+                disabled={isSyncingLocal}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 font-medium whitespace-nowrap disabled:opacity-60"
+              >
+                <UploadCloud className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                <span>{isSyncingLocal ? 'กำลังสร้าง...' : 'เพิ่มตัวอย่างลงคลาวด์'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => openCreateModal()}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white font-semibold whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>สร้างกิจกรรม</span>
+              </button>
+            </div>
           </div>
         )}
 

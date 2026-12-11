@@ -1,7 +1,7 @@
 # Security Specification & Payload-First TDD
 
 ## 1. Data Invariants
-1. **Strict Ownership**: Every `CalendarEvent` under `/users/{userId}/events/{eventId}` and `UserPreferences` under `/users/{userId}/preferences/settings` can be read, created, updated, or deleted only by the authenticated owner (`request.auth.uid == userId`), with writes requiring verified email.
+1. **Strict Ownership**: Every `UserProfile` under `/users/{userId}`, `CalendarEvent` under `/users/{userId}/events/{eventId}`, and `UserPreferences` under `/users/{userId}/preferences/settings` can be read, created, updated, or deleted only by the authenticated owner (`request.auth.uid == userId`), with writes requiring verified email and list disabled on `/users`.
 2. **No Ghost Fields**: Both `create` and `update` reject any fields outside the explicit schema allowlist (`hasAll` + `hasOnly` + `affectedKeys().hasOnly(...)`).
 3. **Immutable Ownership & Creation Time**: `ownerId` and `createdAt` can never be mutated on update.
 4. **Server-Side Temporal Integrity**: `createdAt` on create and `updatedAt` on create/update must equal `request.time`.

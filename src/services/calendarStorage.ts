@@ -236,7 +236,7 @@ function unpackEvents(raw: unknown): CalendarEvent[] {
   });
 }
 
-function createSampleEvents(): CalendarEvent[] {
+export function createSampleEvents(): CalendarEvent[] {
   const today = new Date();
   const todayStr = toDateStr(today);
   const tomorrowStr = toDateStr(addDays(today, 1));
@@ -567,6 +567,37 @@ export async function savePreferencesToFirestore(
   } catch (error) {
     handleFirestoreError(error, docExists ? OperationType.UPDATE : OperationType.CREATE, path);
   }
+}
+
+export async function ensureUserProfileInFirestore(
+  uid: string,
+  displayName: string
+): Promise<void> {
+  const path = `users/${uid}`;
+  const ref = doc(db, path);
+  const safeName = (displayName || 'ผู้ใช้งาน').trim().slice(0, 120);
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      await updateDoc(ref, {
+        displayName: safeName,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        ownerId: uid,
+        displayName: safeName,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function seedSampleEventsToFirestore(uid: string): Promise<number> {
+  const samples = createSampleEvents();
+  return syncLocalEventsToFirestore(uid, samples);
 }
 
 export async function syncLocalEventsToFirestore(
