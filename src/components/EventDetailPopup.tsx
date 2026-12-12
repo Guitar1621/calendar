@@ -4,6 +4,7 @@ import {
   CalendarClock,
   ChevronLeft,
   ChevronRight,
+  Copy,
   ExternalLink,
   ImagePlus,
   Link2,
@@ -25,7 +26,11 @@ import {
   CATEGORY_META,
   CELL_COLOR_META,
 } from '../types/calendar';
-import { formatThaiDateFull, formatThaiDateShort } from '../utils/dateUtils';
+import {
+  formatThaiDateFull,
+  formatThaiDateShort,
+  shiftDateStr,
+} from '../utils/dateUtils';
 import { compressImageFile } from '../utils/imageCompression';
 import {
   formatLinkLabel,
@@ -39,12 +44,18 @@ interface EventDetailPopupProps {
   dateStr: string;
   events: CalendarEvent[];
   initialIndex: number;
+  initialOpenCopy?: boolean;
   useBuddhistEra: boolean;
   isBoardLocked: boolean;
   onClose: () => void;
   onEditEvent: (event: CalendarEvent) => void;
   onCreateOnDate: (dateStr: string) => void;
   onMoveEvent: (eventId: string, targetDateStr: string) => Promise<void>;
+  onCopyEvents: (
+    sourceEvents: CalendarEvent[],
+    sourceDateStr: string,
+    targetDateStr: string
+  ) => Promise<void>;
   onQuickUpdateEvent: (
     event: CalendarEvent,
     patch: Partial<
@@ -59,12 +70,14 @@ export function EventDetailPopup({
   dateStr,
   events,
   initialIndex,
+  initialOpenCopy = false,
   useBuddhistEra,
   isBoardLocked,
   onClose,
   onEditEvent,
   onCreateOnDate,
   onMoveEvent,
+  onCopyEvents,
   onQuickUpdateEvent,
   onDeleteEvent,
 }: EventDetailPopupProps) {
@@ -75,6 +88,9 @@ export function EventDetailPopup({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [showMoveDate, setShowMoveDate] = useState(false);
   const [moveTargetDate, setMoveTargetDate] = useState(dateStr);
+  const [showCopyDate, setShowCopyDate] = useState(false);
+  const [copyTargetDate, setCopyTargetDate] = useState(() => shiftDateStr(dateStr, 1));
+  const [copyScope, setCopyScope] = useState<'all' | 'single'>('all');
   const [showLinkInput, setShowLinkInput] = useState(false);
   const [quickLinkInput, setQuickLinkInput] = useState('');
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
@@ -88,11 +104,14 @@ export function EventDetailPopup({
     setConfirmDelete(false);
     setShowMoveDate(false);
     setMoveTargetDate(dateStr);
+    setShowCopyDate(initialOpenCopy);
+    setCopyTargetDate(shiftDateStr(dateStr, 1));
+    setCopyScope(events.length > 1 ? 'all' : 'single');
     setShowLinkInput(false);
     setQuickLinkInput('');
     setLightboxIndex(null);
     setStatusMessage('');
-  }, [isOpen, initialIndex, events.length, dateStr]);
+  }, [isOpen, initialIndex, initialOpenCopy, events.length, dateStr]);
 
   if (!isOpen || events.length === 0) return null;
 
@@ -242,6 +261,22 @@ export function EventDetailPopup({
       onClose();
     } catch {
       setStatusMessage('ไม่สามารถย้ายวันได้');
+    } finally {
+      setIsSavingQuick(false);
+    }
+  };
+
+  const handleConfirmCopyDate = async () => {
+    if (!copyTargetDate) return;
+    const targets = copyScope === 'all' && events.length > 1 ? events : [activeEvent];
+    setIsSavingQuick(true);
+    setStatusMessage('');
+    try {
+      await onCopyEvents(targets, dateStr, copyTargetDate);
+      setShowCopyDate(false);
+      onClose();
+    } catch {
+      setStatusMessage('ไม่สามารถคัดลอกข้อมูลไปวันอื่นได้');
     } finally {
       setIsSavingQuick(false);
     }
@@ -414,10 +449,30 @@ export function EventDetailPopup({
               </button>
               <button
                 type="button"
+                onClick={() => {
+                  setCopyTargetDate(shiftDateStr(dateStr, 1));
+                  setCopyScope(events.length > 1 ? 'all' : 'single');
+                  setShowCopyDate((v) => !v);
+                  setShowMoveDate(false);
+                  setConfirmDelete(false);
+                }}
+                title="คัดลอกรายการไปวันอื่น"
+                aria-label="คัดลอกรายการไปวันอื่น"
+                className={`w-8 h-8 flex items-center justify-center rounded-lg transition-colors ${
+                  showCopyDate
+                    ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                    : 'text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 dark:text-slate-400 dark:hover:text-emerald-300 dark:hover:bg-emerald-950/50'
+                }`}
+              >
+                <Copy className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
                 disabled={isMoveBlocked}
                 onClick={() => {
                   setMoveTargetDate(activeEvent.startDate);
                   setShowMoveDate((v) => !v);
+                  setShowCopyDate(false);
                   setConfirmDelete(false);
                 }}
                 title={isMoveBlocked ? 'ปลดล็อกก่อนย้ายวัน' : 'ย้ายไปวันอื่น'}
@@ -444,6 +499,7 @@ export function EventDetailPopup({
                 onClick={() => {
                   setConfirmDelete((v) => !v);
                   setShowMoveDate(false);
+                  setShowCopyDate(false);
                 }}
                 title="ลบกิจกรรม"
                 aria-label="ลบกิจกรรม"
@@ -453,6 +509,56 @@ export function EventDetailPopup({
               </button>
             </div>
           </div>
+
+          {showCopyDate && (
+            <div className="p-3 rounded-xl bg-emerald-50/75 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 space-y-2.5">
+              <div className="text-xs font-semibold text-emerald-900 dark:text-emerald-200">
+                คัดลอกรูป สี และรายการไปวันที่ต้องการ
+              </div>
+              {events.length > 1 && (
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setCopyScope('all')}
+                    className={`px-2 py-1.5 text-[11px] font-semibold rounded-lg border transition-colors ${
+                      copyScope === 'all'
+                        ? 'bg-emerald-600 border-emerald-600 text-white'
+                        : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    ทั้งวันนี้ ({events.length} รายการ)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCopyScope('single')}
+                    className={`px-2 py-1.5 text-[11px] font-semibold rounded-lg border transition-colors ${
+                      copyScope === 'single'
+                        ? 'bg-emerald-600 border-emerald-600 text-white'
+                        : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    เฉพาะรายการนี้
+                  </button>
+                </div>
+              )}
+              <div className="flex items-center gap-2">
+                <input
+                  type="date"
+                  value={copyTargetDate}
+                  onChange={(e) => setCopyTargetDate(e.target.value)}
+                  className="flex-1 px-2.5 py-1.5 text-xs font-mono-tabular bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                />
+                <button
+                  type="button"
+                  onClick={handleConfirmCopyDate}
+                  disabled={isSavingQuick || !copyTargetDate}
+                  className="px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
+                >
+                  {isSavingQuick ? 'กำลังคัดลอก...' : 'คัดลอกเลย'}
+                </button>
+              </div>
+            </div>
+          )}
 
           {showMoveDate && !isMoveBlocked && (
             <div className="p-3 rounded-xl bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 space-y-2">

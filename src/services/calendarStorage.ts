@@ -21,7 +21,7 @@ import {
   ReminderMinutes,
   UserPreferences,
 } from '../types/calendar';
-import { addDays, toDateStr } from '../utils/dateUtils';
+import { addDays, diffDaysStr, shiftDateStr, toDateStr } from '../utils/dateUtils';
 import { normalizeSafeUrl } from '../utils/urlUtils';
 
 export const CENTRAL_CALENDAR_ID = 'main';
@@ -48,7 +48,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   quickLinks: [],
 };
 
-const VALID_CATEGORIES: CalendarCategory[] = ['work', 'personal', 'family', 'health'];
+const VALID_CATEGORIES: CalendarCategory[] = ['work', 'personal', 'family', 'health', 'gaming'];
 const VALID_CELL_COLORS: CellColor[] = [
   'default',
   'cyan',
@@ -635,6 +635,58 @@ export async function syncLocalEventsToSharedFirestore(
       updatedAt: serverTimestamp(),
     });
   }
+  try {
+    await batch.commit();
+    return slice.length;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, CENTRAL_EVENTS_PATH);
+  }
+}
+
+export async function copyEventsToTargetDateInFirestore(
+  sourceEvents: CalendarEvent[],
+  sourceDateStr: string,
+  targetDateStr: string
+): Promise<number> {
+  if (sourceEvents.length === 0) return 0;
+  const batch = writeBatch(db);
+  const slice = sourceEvents.slice(0, 50);
+
+  for (const ev of slice) {
+    const spanDays = Math.max(0, diffDaysStr(ev.startDate, ev.endDate));
+    const nextStartDate = targetDateStr;
+    const nextEndDate =
+      ev.startDate === sourceDateStr
+        ? shiftDateStr(targetDateStr, spanDays)
+        : targetDateStr;
+
+    const eventId = crypto.randomUUID();
+    const ref = doc(db, `${CENTRAL_EVENTS_PATH}/${eventId}`);
+    const clean = sanitizeEventPayload({
+      title: ev.title,
+      description: ev.description,
+      location: ev.location,
+      links: ev.links || [],
+      category: ev.category,
+      cellColor: ev.cellColor,
+      images: ev.images,
+      startDate: nextStartDate,
+      endDate: nextEndDate,
+      allDay: ev.allDay,
+      startTime: ev.startTime,
+      endTime: ev.endTime,
+      reminderMinutes: ev.reminderMinutes,
+      isLocked: false,
+    });
+
+    batch.set(ref, {
+      calendarId: CENTRAL_CALENDAR_ID,
+      ...clean,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  }
+
   try {
     await batch.commit();
     return slice.length;

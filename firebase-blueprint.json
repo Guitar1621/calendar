@@ -57,7 +57,7 @@
         "category": {
           "type": "string",
           "description": "Calendar category key.",
-          "enum": ["work", "personal", "family", "health"]
+          "enum": ["work", "personal", "family", "health", "gaming"]
         },
         "cellColor": {
           "type": "string",
@@ -211,7 +211,7 @@
         "category": {
           "type": "string",
           "description": "Calendar category key.",
-          "enum": ["work", "personal", "family", "health"]
+          "enum": ["work", "personal", "family", "health", "gaming"]
         },
         "cellColor": {
           "type": "string",

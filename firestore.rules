@@ -159,7 +159,7 @@ service cloud.firestore {
         && (!('location' in data) || (data.location is string && data.location.size() <= 300))
         && (!('links' in data) || isValidEventLinkList(data.links))
         && data.category is string
-        && data.category in ['work', 'personal', 'family', 'health']
+        && data.category in ['work', 'personal', 'family', 'health', 'gaming']
         && data.cellColor is string
         && data.cellColor in ['default', 'cyan', 'midnight', 'amber', 'rose', 'emerald', 'violet']
         && isValidImageList(data.images)
@@ -251,7 +251,7 @@ service cloud.firestore {
         && (!('location' in data) || (data.location is string && data.location.size() <= 300))
         && (!('links' in data) || isValidEventLinkList(data.links))
         && data.category is string
-        && data.category in ['work', 'personal', 'family', 'health']
+        && data.category in ['work', 'personal', 'family', 'health', 'gaming']
         && data.cellColor is string
         && data.cellColor in ['default', 'cyan', 'midnight', 'amber', 'rose', 'emerald', 'violet']
         && isValidImageList(data.images)

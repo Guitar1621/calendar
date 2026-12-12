@@ -25,6 +25,7 @@ import { MonthView } from './components/MonthView';
 import { Sidebar } from './components/Sidebar';
 import { TimeGridView } from './components/TimeGridView';
 import {
+  copyEventsToTargetDateInFirestore,
   createSharedEventInFirestore,
   DEFAULT_PREFERENCES,
   deleteSharedEventInFirestore,
@@ -107,6 +108,7 @@ export default function App() {
     personal: true,
     family: true,
     health: true,
+    gaming: true,
   });
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -127,10 +129,12 @@ export default function App() {
     isOpen: boolean;
     dateStr: string;
     initialIndex: number;
+    initialOpenCopy?: boolean;
   }>({
     isOpen: false,
     dateStr: getTodayStr(),
     initialIndex: 0,
+    initialOpenCopy: false,
   });
 
   const [notice, setNotice] = useState<string | null>(null);
@@ -378,10 +382,21 @@ export default function App() {
         isOpen: true,
         dateStr,
         initialIndex: index,
+        initialOpenCopy: false,
       });
     },
     [openCreateModal]
   );
+
+  const openCopyPopup = useCallback((dateStr: string) => {
+    setSelectedDate(dateStr);
+    setPopupState({
+      isOpen: true,
+      dateStr,
+      initialIndex: 0,
+      initialOpenCopy: true,
+    });
+  }, []);
 
   const openSingleEventPopup = useCallback(
     (ev: CalendarEvent) => {
@@ -400,6 +415,7 @@ export default function App() {
         isOpen: true,
         dateStr: ev.startDate,
         initialIndex: idx,
+        initialOpenCopy: false,
       });
     },
     [filteredEvents]
@@ -594,6 +610,37 @@ export default function App() {
     }
   };
 
+  const handleCopyEvents = useCallback(
+    async (
+      sourceEvents: CalendarEvent[],
+      sourceDateStr: string,
+      targetDateStr: string
+    ) => {
+      setUndoMove(null);
+      try {
+        const copiedCount = await copyEventsToTargetDateInFirestore(
+          sourceEvents,
+          sourceDateStr,
+          targetDateStr
+        );
+        if (copiedCount > 0) {
+          setSelectedDate(targetDateStr);
+          setCurrentDate(parseDateStr(targetDateStr));
+          const targetLabel = formatThaiDateShort(
+            targetDateStr,
+            preferences.useBuddhistEra
+          );
+          setNotice(
+            `คัดลอก ${copiedCount} รายการไปวันที่ ${targetLabel} แล้ว`
+          );
+        }
+      } catch {
+        setNotice('ไม่สามารถคัดลอกรายการไปยังวันอื่นได้ กรุณาลองใหม่');
+      }
+    },
+    [preferences.useBuddhistEra]
+  );
+
   const handleSeedCloudSamples = async () => {
     if (isSeedingSamples) return;
     setIsSeedingSamples(true);
@@ -622,7 +669,11 @@ export default function App() {
           return;
         }
         if (popupState.isOpen) {
-          setPopupState((prev) => ({ ...prev, isOpen: false }));
+          setPopupState((prev) => ({
+            ...prev,
+            isOpen: false,
+            initialOpenCopy: false,
+          }));
           return;
         }
       }
@@ -982,6 +1033,7 @@ export default function App() {
               onSelectDate={(d) => setSelectedDate(d)}
               onCreateOnDate={(d) => openCreateModal(d)}
               onOpenEventPopup={openEventPopup}
+              onCopyDate={(dateStr) => openCopyPopup(dateStr)}
               onMoveEvent={(id, targetDateStr) => handleMoveEvent(id, targetDateStr)}
               onSelectHoliday={openHolidayModal}
             />
@@ -1065,12 +1117,20 @@ export default function App() {
         dateStr={popupState.dateStr}
         events={popupDayEvents}
         initialIndex={popupState.initialIndex}
+        initialOpenCopy={popupState.initialOpenCopy}
         useBuddhistEra={preferences.useBuddhistEra}
         isBoardLocked={preferences.isBoardLocked}
-        onClose={() => setPopupState((prev) => ({ ...prev, isOpen: false }))}
+        onClose={() =>
+          setPopupState((prev) => ({
+            ...prev,
+            isOpen: false,
+            initialOpenCopy: false,
+          }))
+        }
         onEditEvent={openEditModal}
         onCreateOnDate={(dateStr) => openCreateModal(dateStr)}
         onMoveEvent={(id, targetDateStr) => handleMoveEvent(id, targetDateStr)}
+        onCopyEvents={handleCopyEvents}
         onQuickUpdateEvent={handleQuickUpdateEvent}
         onDeleteEvent={handleDeleteEvent}
       />

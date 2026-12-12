@@ -152,24 +152,31 @@ export function AgendaView({
               </div>
 
               <div className="space-y-2.5">
-                {holidays.map((h) => (
-                  <button
-                    key={h.id}
-                    type="button"
-                    onClick={() => onSelectHoliday(h)}
-                    className="w-full text-left px-4 py-2.5 rounded-lg border border-rose-200 bg-rose-50/80 text-rose-900 dark:border-rose-800/70 dark:bg-rose-950/40 dark:text-rose-100 hover:brightness-95 transition flex items-center justify-between gap-4"
-                  >
-                    <div>
-                      <div className="text-sm font-semibold">{h.title}</div>
-                      <div className="text-xs opacity-80 mt-0.5">
-                        วันหยุดราชการไทย · {h.description}
+                {holidays.map((h) => {
+                  const isSpecial = h.kind === 'special';
+                  return (
+                    <button
+                      key={h.id}
+                      type="button"
+                      onClick={() => onSelectHoliday(h)}
+                      className={`w-full text-left px-4 py-2.5 rounded-lg border hover:brightness-95 transition flex items-center justify-between gap-4 ${
+                        isSpecial
+                          ? 'border-amber-200 bg-amber-50/80 text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-100'
+                          : 'border-rose-200 bg-rose-50/80 text-rose-900 dark:border-rose-800/70 dark:bg-rose-950/40 dark:text-rose-100'
+                      }`}
+                    >
+                      <div>
+                        <div className="text-sm font-semibold">{h.title}</div>
+                        <div className="text-xs opacity-80 mt-0.5">
+                          {isSpecial ? 'วันสำคัญและเทศกาล' : 'วันหยุดราชการไทย'} · {h.description}
+                        </div>
                       </div>
-                    </div>
-                    <span className="font-mono-tabular text-xs shrink-0">
-                      ตลอดวัน
-                    </span>
-                  </button>
-                ))}
+                      <span className="font-mono-tabular text-xs shrink-0">
+                        ตลอดวัน
+                      </span>
+                    </button>
+                  );
+                })}
 
                 {dayEvents.map((ev) => {
                   const meta = CATEGORY_META[ev.category];

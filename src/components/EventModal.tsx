@@ -26,7 +26,11 @@ import {
   ReminderMinutes,
   ThaiHoliday,
 } from '../types/calendar';
-import { formatThaiDateFull } from '../utils/dateUtils';
+import {
+  formatThaiDateFull,
+  minutesToTime,
+  timeToMinutes,
+} from '../utils/dateUtils';
 import { importEventFromLink } from '../utils/eventLinkImport';
 import { compressImageFile, formatBytes } from '../utils/imageCompression';
 import { formatLinkLabel, normalizeSafeUrl } from '../utils/urlUtils';
@@ -114,13 +118,15 @@ export function EventModal({
       setReminderMinutes(editingEvent.reminderMinutes);
       setIsLocked(Boolean(editingEvent.isLocked));
     } else {
+      const hasExplicitSlot =
+        initialStartTime !== '09:00' || initialEndTime !== '10:00';
       setTitle('');
       setCategory('work');
       setCellColor('default');
       setImages([]);
       setStartDate(initialDate);
       setEndDate(initialDate);
-      setAllDay(true);
+      setAllDay(!hasExplicitSlot);
       setStartTime(initialStartTime);
       setEndTime(initialEndTime);
       setLocation('');
@@ -144,8 +150,16 @@ export function EventModal({
           onClick={(e) => e.stopPropagation()}
         >
           <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-            <span className="text-xs font-semibold text-rose-600 dark:text-rose-400">
-              วันหยุดราชการไทย
+            <span
+              className={`text-xs font-semibold ${
+                selectedHoliday.kind === 'special'
+                  ? 'text-amber-600 dark:text-amber-400'
+                  : 'text-rose-600 dark:text-rose-400'
+              }`}
+            >
+              {selectedHoliday.kind === 'special'
+                ? 'วันสำคัญและเทศกาล'
+                : 'วันหยุดราชการไทย'}
             </span>
             <button
               type="button"
@@ -738,7 +752,18 @@ export function EventModal({
             </div>
           </div>
 
-          {!allDay && (
+          {/* Time Range (always visible right under dates; editing time turns off all-day automatically) */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
+                ช่วงเวลากิจกรรม
+              </span>
+              {allDay && (
+                <span className="text-[11px] text-blue-600 dark:text-blue-400">
+                  ตลอดวัน · แตะเวลาเพื่อระบุเวลาเริ่ม–สิ้นสุด
+                </span>
+              )}
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label
@@ -750,10 +775,26 @@ export function EventModal({
                 <input
                   id="event-start-time"
                   type="time"
-                  required
+                  required={!allDay}
                   value={startTime}
-                  onChange={(e) => setStartTime(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono-tabular bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  onChange={(e) => {
+                    const nextStart = e.target.value;
+                    if (!nextStart) return;
+                    setAllDay(false);
+                    setStartTime(nextStart);
+                    if (startDate === endDate && endTime <= nextStart) {
+                      const bumped = Math.min(
+                        23 * 60 + 59,
+                        timeToMinutes(nextStart) + 60
+                      );
+                      setEndTime(minutesToTime(bumped));
+                    }
+                  }}
+                  className={`w-full px-3 py-2 text-sm font-mono-tabular border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 transition-colors ${
+                    allDay
+                      ? 'bg-slate-50 dark:bg-slate-900/70 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-800'
+                      : 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border-slate-300 dark:border-slate-700'
+                  }`}
                 />
               </div>
               <div>
@@ -766,14 +807,23 @@ export function EventModal({
                 <input
                   id="event-end-time"
                   type="time"
-                  required
+                  required={!allDay}
                   value={endTime}
-                  onChange={(e) => setEndTime(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono-tabular bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  onChange={(e) => {
+                    const nextEnd = e.target.value;
+                    if (!nextEnd) return;
+                    setAllDay(false);
+                    setEndTime(nextEnd);
+                  }}
+                  className={`w-full px-3 py-2 text-sm font-mono-tabular border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 transition-colors ${
+                    allDay
+                      ? 'bg-slate-50 dark:bg-slate-900/70 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-800'
+                      : 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border-slate-300 dark:border-slate-700'
+                  }`}
                 />
               </div>
             </div>
-          )}
+          </div>
 
           {/* Location & Reminder */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

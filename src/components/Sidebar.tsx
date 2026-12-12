@@ -179,7 +179,7 @@ export function Sidebar({
                 {preferences.showHolidays && <Check className="w-3 h-3 stroke-[3]" />}
               </span>
               <span className="text-sm text-slate-800 dark:text-slate-200 truncate">
-                วันหยุดราชการไทย
+                วันหยุดและวันพิเศษ
               </span>
             </button>
           </div>

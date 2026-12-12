@@ -255,7 +255,11 @@ export function TimeGridView({
                       key={h.id}
                       type="button"
                       onClick={() => onSelectHoliday(h)}
-                      className="w-full text-left px-1.5 py-0.5 rounded text-[11px] font-medium truncate bg-rose-50 text-rose-800 border border-rose-200 dark:bg-rose-950/50 dark:text-rose-200 dark:border-rose-800/70"
+                      className={`w-full text-left px-1.5 py-0.5 rounded text-[11px] font-medium truncate border ${
+                        h.kind === 'special'
+                          ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-200 dark:border-amber-800/70'
+                          : 'bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/50 dark:text-rose-200 dark:border-rose-800/70'
+                      }`}
                     >
                       {h.title}
                     </button>

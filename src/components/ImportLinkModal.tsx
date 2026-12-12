@@ -15,6 +15,7 @@ import {
   CELL_COLOR_META,
   CellColor,
 } from '../types/calendar';
+import { minutesToTime, timeToMinutes } from '../utils/dateUtils';
 import {
   importEventFromLink,
   ImportedEventPreview,
@@ -43,6 +44,9 @@ export function ImportLinkModal({
   const [title, setTitle] = useState('');
   const [startDate, setStartDate] = useState(initialDate);
   const [endDate, setEndDate] = useState(initialDate);
+  const [allDay, setAllDay] = useState(true);
+  const [startTime, setStartTime] = useState('09:00');
+  const [endTime, setEndTime] = useState('10:00');
   const [cellColor, setCellColor] = useState<CellColor>('cyan');
   const [category, setCategory] = useState<CalendarCategory>('personal');
   const [images, setImages] = useState<string[]>([]);
@@ -58,6 +62,9 @@ export function ImportLinkModal({
     setTitle('');
     setStartDate(initialDate);
     setEndDate(initialDate);
+    setAllDay(true);
+    setStartTime('09:00');
+    setEndTime('10:00');
     setCellColor('cyan');
     setCategory('personal');
     setImages([]);
@@ -106,6 +113,11 @@ export function ImportLinkModal({
     const finalStart = startDate || initialDate;
     const finalEnd = endDate && endDate >= finalStart ? endDate : finalStart;
 
+    if (!allDay && finalStart === finalEnd && endTime <= startTime) {
+      setFetchError('เวลาสิ้นสุดต้องอยู่หลังเวลาเริ่มต้น');
+      return;
+    }
+
     setIsSaving(true);
     setFetchError('');
     try {
@@ -119,9 +131,9 @@ export function ImportLinkModal({
         images,
         startDate: finalStart,
         endDate: finalEnd,
-        allDay: true,
-        startTime: '09:00',
-        endTime: '10:00',
+        allDay,
+        startTime,
+        endTime,
         reminderMinutes: 10,
         isLocked: false,
       });
@@ -308,6 +320,83 @@ export function ImportLinkModal({
                     onChange={(e) => setEndDate(e.target.value)}
                     className="w-full px-3 py-1.5 text-sm font-mono-tabular bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
                   />
+                </div>
+              </div>
+
+              {/* Time Range */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-400 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={allDay}
+                      onChange={(e) => setAllDay(e.target.checked)}
+                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                    />
+                    <span>กิจกรรมตลอดวัน</span>
+                  </label>
+                  {allDay && (
+                    <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                      แก้เวลาเพื่อกำหนดเวลาเริ่ม–สิ้นสุด
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor="import-start-time"
+                      className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
+                    >
+                      เวลาเริ่ม
+                    </label>
+                    <input
+                      id="import-start-time"
+                      type="time"
+                      value={startTime}
+                      onChange={(e) => {
+                        const nextStart = e.target.value;
+                        if (!nextStart) return;
+                        setAllDay(false);
+                        setStartTime(nextStart);
+                        if (startDate === endDate && endTime <= nextStart) {
+                          const bumped = Math.min(
+                            23 * 60 + 59,
+                            timeToMinutes(nextStart) + 60
+                          );
+                          setEndTime(minutesToTime(bumped));
+                        }
+                      }}
+                      className={`w-full px-3 py-1.5 text-sm font-mono-tabular border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 ${
+                        allDay
+                          ? 'bg-slate-50 dark:bg-slate-900/70 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-800'
+                          : 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border-slate-300 dark:border-slate-700'
+                      }`}
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="import-end-time"
+                      className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
+                    >
+                      เวลาสิ้นสุด
+                    </label>
+                    <input
+                      id="import-end-time"
+                      type="time"
+                      value={endTime}
+                      onChange={(e) => {
+                        const nextEnd = e.target.value;
+                        if (!nextEnd) return;
+                        setAllDay(false);
+                        setEndTime(nextEnd);
+                      }}
+                      className={`w-full px-3 py-1.5 text-sm font-mono-tabular border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 ${
+                        allDay
+                          ? 'bg-slate-50 dark:bg-slate-900/70 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-800'
+                          : 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border-slate-300 dark:border-slate-700'
+                      }`}
+                    />
+                  </div>
                 </div>
               </div>
 

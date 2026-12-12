@@ -1,4 +1,4 @@
-export type CalendarCategory = 'work' | 'personal' | 'family' | 'health';
+export type CalendarCategory = 'work' | 'personal' | 'family' | 'health' | 'gaming';
 
 export type CellColor =
   | 'default'
@@ -44,6 +44,7 @@ export interface ThaiHoliday {
   date: string; // YYYY-MM-DD
   title: string;
   description: string;
+  kind?: 'holiday' | 'special';
 }
 
 export interface UserPreferences {
@@ -172,6 +173,14 @@ export const CATEGORY_META: Record<CalendarCategory, CategoryMeta> = {
     bgClass: 'bg-emerald-50 dark:bg-emerald-950/60',
     textClass: 'text-emerald-800 dark:text-emerald-200',
     borderClass: 'border-emerald-200 dark:border-emerald-800/80',
+  },
+  gaming: {
+    id: 'gaming',
+    label: 'คอนเทนต์เกม',
+    dotClass: 'bg-rose-600 dark:bg-rose-400',
+    bgClass: 'bg-rose-50 dark:bg-rose-950/60',
+    textClass: 'text-rose-800 dark:text-rose-200',
+    borderClass: 'border-rose-200 dark:border-rose-800/80',
   },
 };
 

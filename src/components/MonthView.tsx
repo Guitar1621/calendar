@@ -1,4 +1,4 @@
-import { Image as ImageIcon, Link2, Lock, Plus } from 'lucide-react';
+import { Copy, Image as ImageIcon, Link2, Lock, Plus } from 'lucide-react';
 import { DragEvent, useState } from 'react';
 import { getHolidaysForDate } from '../data/thaiHolidays';
 import {
@@ -24,6 +24,7 @@ interface MonthViewProps {
   onSelectDate: (dateStr: string) => void;
   onCreateOnDate: (dateStr: string) => void;
   onOpenEventPopup: (dateStr: string, dayEvents: CalendarEvent[], index: number) => void;
+  onCopyDate?: (dateStr: string, dayEvents: CalendarEvent[]) => void;
   onMoveEvent: (eventId: string, targetDateStr: string) => void;
   onSelectHoliday: (holiday: ThaiHoliday) => void;
 }
@@ -38,6 +39,7 @@ export function MonthView({
   onSelectDate,
   onCreateOnDate,
   onOpenEventPopup,
+  onCopyDate,
   onMoveEvent,
   onSelectHoliday,
 }: MonthViewProps) {
@@ -141,8 +143,10 @@ export function MonthView({
           const dayHolidays = showHolidays ? getHolidaysForDate(dateStr) : [];
           const dayEvents = getEventsForDay(dateStr);
 
-          const visibleEvents = dayEvents.slice(0, 4);
-          const extraEventsCount = Math.max(0, dayEvents.length - 4);
+          const isCompactDay = dayEvents.length > 2;
+          const maxVisibleEvents = isCompactDay ? 6 : 4;
+          const visibleEvents = dayEvents.slice(0, maxVisibleEvents);
+          const extraEventsCount = Math.max(0, dayEvents.length - visibleEvents.length);
 
           return (
             <div
@@ -162,7 +166,7 @@ export function MonthView({
                   onOpenEventPopup(dateStr, dayEvents, 0);
                 }
               }}
-              className={`group relative flex flex-col border-r border-b border-slate-200 dark:border-slate-800 p-0.5 sm:p-1.5 min-h-[84px] sm:min-h-[104px] md:min-h-0 cursor-pointer transition-colors overflow-hidden ${
+              className={`group relative flex flex-col border-r border-b border-slate-200 dark:border-slate-800 p-0.5 sm:p-1.5 min-h-[84px] sm:min-h-[104px] md:min-h-0 cursor-pointer transition-colors overflow-x-hidden md:overflow-hidden ${
                 isDropTarget
                   ? 'bg-blue-50/90 dark:bg-blue-950/50 ring-2 ring-inset ring-blue-600 dark:ring-blue-400'
                   : inCurrentMonth
@@ -174,15 +178,15 @@ export function MonthView({
                   : ''
               }`}
             >
-              {/* Top Header: Date Number on Left + Quick Add on Right */}
-              <div className="flex items-center justify-between mb-0.5 sm:mb-1 shrink-0">
+              {/* Top Header: Date Number + Inline Holiday Badge + Hover Actions */}
+              <div className="flex items-center gap-1 mb-0.5 sm:mb-1 shrink-0 min-w-0">
                 <button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
                     onSelectDate(dateStr);
                   }}
-                  className={`text-xs sm:text-sm font-semibold tabular-nums leading-none px-1 py-0.5 sm:px-1.5 sm:py-1 rounded transition-colors ${
+                  className={`shrink-0 text-xs sm:text-sm font-semibold tabular-nums leading-none px-1 py-0.5 sm:px-1.5 sm:py-1 rounded transition-colors ${
                     isToday
                       ? 'bg-blue-600 text-white'
                       : !inCurrentMonth
@@ -197,39 +201,68 @@ export function MonthView({
                   {d.getDate()}
                 </button>
 
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onCreateOnDate(dateStr);
-                  }}
-                  aria-label={`เพิ่มกิจกรรมวันที่ ${dateStr}`}
-                  className="hidden sm:flex opacity-0 group-hover:opacity-100 focus-visible:opacity-100 w-6 h-6 items-center justify-center rounded text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:text-blue-400 dark:hover:bg-slate-800 transition-opacity"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                </button>
-              </div>
+                {dayHolidays.length > 0 && (() => {
+                  const primaryHoliday = dayHolidays[0];
+                  const isSpecial = primaryHoliday.kind === 'special';
+                  return (
+                    <button
+                      key={primaryHoliday.id}
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelectHoliday(primaryHoliday);
+                      }}
+                      title={dayHolidays.map((h) => h.title).join(' • ')}
+                      className={`min-w-0 truncate px-1 sm:px-1.5 py-[1px] sm:py-0.5 rounded text-[8.5px] sm:text-[10px] font-semibold border leading-tight transition-colors ${
+                        isSpecial
+                          ? 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-800/70'
+                          : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100 dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-800/70'
+                      }`}
+                    >
+                      {primaryHoliday.title}
+                    </button>
+                  );
+                })()}
 
-              {/* Event Color Blocks + Activity Images */}
-              <div className="flex-1 min-h-0 flex flex-col gap-0.5 sm:gap-1 overflow-hidden">
-                {dayHolidays.slice(0, 1).map((holiday) => (
+                <div className="hidden sm:flex items-center gap-0.5 absolute top-1 right-1 z-10 px-0.5 rounded-md bg-white/95 dark:bg-slate-950/95 backdrop-blur-xs shadow-xs opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                  {dayEvents.length > 0 && onCopyDate && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onCopyDate(dateStr, dayEvents);
+                      }}
+                      title={`คัดลอกรายการวันที่ ${dateStr} ไปวันอื่น`}
+                      aria-label={`คัดลอกรายการวันที่ ${dateStr}`}
+                      className="w-6 h-6 flex items-center justify-center rounded text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:text-emerald-400 dark:hover:bg-slate-800 transition-colors"
+                    >
+                      <Copy className="w-3 h-3" />
+                    </button>
+                  )}
                   <button
-                    key={holiday.id}
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      onSelectHoliday(holiday);
+                      onCreateOnDate(dateStr);
                     }}
-                    className="w-full text-left px-1 sm:px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] font-semibold truncate bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-800/70"
+                    aria-label={`เพิ่มกิจกรรมวันที่ ${dateStr}`}
+                    className="w-6 h-6 flex items-center justify-center rounded text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:text-blue-400 dark:hover:bg-slate-800 transition-colors"
                   >
-                    {holiday.title}
+                    <Plus className="w-3.5 h-3.5" />
                   </button>
-                ))}
+                </div>
+              </div>
 
+              {/* Event Color Blocks + Activity Images (compact without images when > 2 items) */}
+              <div className="flex-1 min-h-0 flex flex-col gap-0.5 sm:gap-1 md:overflow-hidden">
                 {visibleEvents.length > 0 && (
                   <div
-                    className={`grid gap-0.5 sm:gap-1 grid-cols-1 ${
-                      visibleEvents.length >= 3 ? 'sm:grid-cols-2' : ''
+                    className={`flex-1 min-h-0 grid min-w-0 grid-cols-1 ${
+                      visibleEvents.length >= 2 ? 'sm:grid-cols-2' : ''
+                    } ${
+                      isCompactDay
+                        ? 'gap-0.5 content-start'
+                        : 'gap-0.5 sm:gap-1 sm:grid-rows-1'
                     }`}
                   >
                     {visibleEvents.map((ev, idx) => {
@@ -243,13 +276,9 @@ export function MonthView({
                         ? 'bg-slate-200/80 text-slate-600 dark:bg-slate-800/80 dark:text-slate-400'
                         : colorMeta.blockClass;
 
-                      const hasImage = imgCount > 0;
-                      const imgHeightClass =
-                        visibleEvents.length === 1
-                          ? 'h-7 sm:h-14'
-                          : visibleEvents.length === 2
-                            ? 'h-5 sm:h-9'
-                            : 'h-4 sm:h-7';
+                      const showImage = imgCount > 0 && !isCompactDay;
+                      const mobileImgHeightClass =
+                        visibleEvents.length === 1 ? 'h-7 sm:h-auto' : 'h-4 sm:h-auto';
 
                       return (
                         <button
@@ -263,24 +292,29 @@ export function MonthView({
                             onOpenEventPopup(dateStr, dayEvents, idx);
                           }}
                           title={
-                            isBoardLocked
+                            `${ev.title} (${
+                              ev.allDay ? 'ตลอดวัน' : `${ev.startTime}–${ev.endTime}`
+                            }) — ` +
+                            (isBoardLocked
                               ? 'ตารางถูกล็อกอยู่ — คลิกเพื่อดูรายละเอียด'
                               : isLocked
                                 ? 'รายการนี้ถูกล็อกไม่ให้ย้าย — คลิกเพื่อดูรายละเอียด'
-                                : 'คลิกเพื่อดูรายละเอียด หรือลากเพื่อย้ายวัน'
+                                : 'คลิกเพื่อดูรายละเอียด หรือลากเพื่อย้ายวัน')
                           }
-                          className={`group/ev relative w-full rounded overflow-hidden transition-all hover:brightness-95 ${
+                          className={`group/ev relative w-full min-w-0 rounded overflow-hidden transition-all hover:brightness-95 ${
                             canDrag ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
                           } ${
-                            hasImage
-                              ? 'flex flex-col border border-black/10 dark:border-white/10 bg-slate-100 dark:bg-slate-900'
-                              : `px-1 sm:px-2 py-0.5 sm:py-1 text-[10px] sm:text-xs font-bold text-center flex items-center justify-center gap-0.5 sm:gap-1 ${blockStyle}`
+                            showImage
+                              ? 'sm:h-full min-h-0 flex flex-col border border-black/10 dark:border-white/10 bg-slate-100 dark:bg-slate-900'
+                              : isCompactDay
+                                ? `self-start px-1 sm:px-1.5 py-[1px] sm:py-0.5 text-[9.5px] sm:text-[10.5px] leading-tight font-bold text-center flex items-center justify-center gap-0.5 ${blockStyle}`
+                                : `self-start px-1 sm:px-2 py-0.5 sm:py-1 text-[10px] sm:text-xs font-bold text-center flex items-center justify-center gap-0.5 sm:gap-1 ${blockStyle}`
                           } ${isDraggingThis ? 'opacity-40 scale-95' : ''}`}
                         >
-                          {hasImage ? (
+                          {showImage ? (
                             <>
                               <div
-                                className={`relative w-full px-1 sm:px-1.5 py-0.5 text-[10px] sm:text-[11px] font-bold flex items-center justify-center gap-0.5 sm:gap-1 ${blockStyle}`}
+                                className={`relative w-full shrink-0 px-1 sm:px-1.5 py-0.5 text-[10px] sm:text-[11px] font-bold flex items-center justify-center gap-0.5 sm:gap-1 ${blockStyle}`}
                               >
                                 {isLocked && (
                                   <span
@@ -295,7 +329,9 @@ export function MonthView({
                                   <Link2 className="hidden sm:inline w-2.5 h-2.5 shrink-0 opacity-85" />
                                 )}
                               </div>
-                              <div className={`relative w-full ${imgHeightClass} overflow-hidden`}>
+                              <div
+                                className={`relative w-full ${mobileImgHeightClass} sm:flex-1 sm:min-h-0 overflow-hidden`}
+                              >
                                 <img
                                   src={ev.images[0]}
                                   alt={ev.title}
@@ -315,16 +351,19 @@ export function MonthView({
                               {isLocked && (
                                 <span
                                   aria-label="ล็อกอยู่"
-                                  className="pointer-events-none opacity-0 group-hover/ev:opacity-100 group-focus-visible/ev:opacity-100 transition-opacity absolute left-1 top-1/2 -translate-y-1/2 w-4 h-4 rounded flex items-center justify-center bg-black/65 text-white shadow-xs"
+                                  className="pointer-events-none opacity-0 group-hover/ev:opacity-100 group-focus-visible/ev:opacity-100 transition-opacity absolute left-1 top-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded flex items-center justify-center bg-black/65 text-white shadow-xs"
                                 >
                                   <Lock className="w-2.5 h-2.5" />
                                 </span>
                               )}
-                              <span className="truncate">{ev.title}</span>
+                              <span className="truncate min-w-0">{ev.title}</span>
+                              {isCompactDay && imgCount > 0 && (
+                                <ImageIcon className="hidden sm:inline w-2.5 h-2.5 shrink-0 opacity-75" />
+                              )}
                               {linkCount > 0 && (
-                                <span className="inline-flex items-center gap-0.5 text-[10px] opacity-85 shrink-0 tabular-nums">
-                                  <Link2 className="w-3 h-3" />
-                                  {linkCount > 1 ? linkCount : null}
+                                <span className="inline-flex items-center gap-0.5 text-[9.5px] sm:text-[10px] opacity-85 shrink-0 tabular-nums">
+                                  <Link2 className={isCompactDay ? 'w-2.5 h-2.5' : 'w-3 h-3'} />
+                                  {!isCompactDay && linkCount > 1 ? linkCount : null}
                                 </span>
                               )}
                             </>
@@ -342,7 +381,7 @@ export function MonthView({
                       e.stopPropagation();
                       onOpenEventPopup(dateStr, dayEvents, 0);
                     }}
-                    className="text-[10px] sm:text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 text-center"
+                    className="text-[9.5px] sm:text-[10.5px] leading-tight font-semibold text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 text-center shrink-0"
                   >
                     +{extraEventsCount} รายการ
                   </button>
