@@ -57,6 +57,7 @@ const VALID_CELL_COLORS: CellColor[] = [
   'rose',
   'emerald',
   'violet',
+  'silver',
 ];
 const VALID_REMINDERS: ReminderMinutes[] = [0, 10, 30, 60, 1440];
 

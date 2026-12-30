@@ -137,6 +137,7 @@ export default function App() {
     rose: true,
     emerald: true,
     violet: true,
+    silver: true,
   });
 
   const [searchQuery, setSearchQuery] = useState('');

@@ -62,7 +62,7 @@
         "cellColor": {
           "type": "string",
           "description": "Visual highlight color for the day cell.",
-          "enum": ["default", "cyan", "midnight", "amber", "rose", "emerald", "violet"]
+          "enum": ["default", "cyan", "midnight", "amber", "rose", "emerald", "violet", "silver"]
         },
         "images": {
           "type": "array",
@@ -216,7 +216,7 @@
         "cellColor": {
           "type": "string",
           "description": "Visual highlight color for the day cell.",
-          "enum": ["default", "cyan", "midnight", "amber", "rose", "emerald", "violet"]
+          "enum": ["default", "cyan", "midnight", "amber", "rose", "emerald", "violet", "silver"]
         },
         "images": {
           "type": "array",

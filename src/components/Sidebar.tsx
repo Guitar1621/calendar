@@ -225,7 +225,11 @@ export function Sidebar({
             {GAME_TAG_COLORS.map((colorId) => {
               const meta = CELL_COLOR_META[colorId];
               const checked = visibleColorTags[colorId] !== false;
-              const darkCheck = colorId === 'amber' || colorId === 'cyan' || colorId === 'emerald';
+              const darkCheck =
+                colorId === 'amber' ||
+                colorId === 'cyan' ||
+                colorId === 'emerald' ||
+                colorId === 'silver';
               return (
                 <button
                   key={colorId}

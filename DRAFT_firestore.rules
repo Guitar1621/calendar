@@ -161,7 +161,7 @@ service cloud.firestore {
         && data.category is string
         && data.category in ['work', 'personal', 'family', 'health', 'gaming']
         && data.cellColor is string
-        && data.cellColor in ['default', 'cyan', 'midnight', 'amber', 'rose', 'emerald', 'violet']
+        && data.cellColor in ['default', 'cyan', 'midnight', 'amber', 'rose', 'emerald', 'violet', 'silver']
         && isValidImageList(data.images)
         && isValidDateString(data.startDate)
         && isValidDateString(data.endDate)
@@ -253,7 +253,7 @@ service cloud.firestore {
         && data.category is string
         && data.category in ['work', 'personal', 'family', 'health', 'gaming']
         && data.cellColor is string
-        && data.cellColor in ['default', 'cyan', 'midnight', 'amber', 'rose', 'emerald', 'violet']
+        && data.cellColor in ['default', 'cyan', 'midnight', 'amber', 'rose', 'emerald', 'violet', 'silver']
         && isValidImageList(data.images)
         && isValidDateString(data.startDate)
         && isValidDateString(data.endDate)

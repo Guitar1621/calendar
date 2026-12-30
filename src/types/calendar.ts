@@ -7,7 +7,8 @@ export type CellColor =
   | 'amber'
   | 'rose'
   | 'emerald'
-  | 'violet';
+  | 'violet'
+  | 'silver';
 
 export type CalendarViewMode = 'month' | 'week' | 'day' | 'agenda';
 
@@ -76,7 +77,14 @@ export interface CellColorMeta {
   dateTextClass: string;
 }
 
-export const GAME_TAG_COLORS: CellColor[] = ['rose', 'cyan', 'emerald', 'amber'];
+export const GAME_TAG_COLORS: CellColor[] = [
+  'rose',
+  'cyan',
+  'emerald',
+  'amber',
+  'violet',
+  'silver',
+];
 
 export const CELL_COLOR_META: Record<CellColor, CellColorMeta> = {
   default: {
@@ -140,11 +148,24 @@ export const CELL_COLOR_META: Record<CellColor, CellColorMeta> = {
   violet: {
     id: 'violet',
     label: 'ม่วง',
+    tag: 'Arknights: Endfield',
     swatchClass: 'bg-violet-500 border-violet-600',
     blockClass: 'bg-violet-500 text-white dark:bg-violet-600 dark:text-white',
     cellBgClass: 'bg-violet-500/20 dark:bg-violet-900/40',
     titleTextClass: 'text-violet-950 dark:text-violet-100',
     dateTextClass: 'text-violet-950 dark:text-violet-100',
+  },
+  silver: {
+    id: 'silver',
+    label: 'เงิน',
+    tag: 'Silver Palace',
+    swatchClass:
+      'bg-gradient-to-br from-slate-100 via-zinc-300 to-slate-400 border-slate-400 dark:from-slate-200 dark:via-zinc-300 dark:to-slate-500 dark:border-slate-300',
+    blockClass:
+      'bg-gradient-to-r from-slate-200 via-zinc-100 to-slate-300 text-slate-900 dark:from-slate-300 dark:via-zinc-200 dark:to-slate-400 dark:text-slate-950',
+    cellBgClass: 'bg-slate-300/35 dark:bg-slate-400/20',
+    titleTextClass: 'text-slate-900 dark:text-slate-100',
+    dateTextClass: 'text-slate-800 dark:text-slate-200',
   },
 };
 
