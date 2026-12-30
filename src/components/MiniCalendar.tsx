@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { getHolidaysForDate } from '../data/thaiHolidays';
 import {
   addMonths,
   formatMonthYear,
@@ -15,6 +16,7 @@ interface MiniCalendarProps {
   weekStartsOn: 0 | 1;
   useBuddhistEra: boolean;
   eventDateSet: Set<string>;
+  showHolidays?: boolean;
 }
 
 export function MiniCalendar({
@@ -23,6 +25,7 @@ export function MiniCalendar({
   weekStartsOn,
   useBuddhistEra,
   eventDateSet,
+  showHolidays = true,
 }: MiniCalendarProps) {
   const [cursorMonth, setCursorMonth] = useState<Date>(() => {
     const [y, m] = selectedDate.split('-').map(Number);
@@ -72,7 +75,11 @@ export function MiniCalendar({
         {headers.map((h) => (
           <div
             key={h.index}
-            className="text-[11px] font-medium text-slate-500 dark:text-slate-400 py-1"
+            className={`text-[11px] font-medium py-1 ${
+              h.index === 0
+                ? 'text-rose-600 dark:text-rose-400'
+                : 'text-slate-500 dark:text-slate-400'
+            }`}
           >
             {h.label}
           </div>
@@ -84,6 +91,11 @@ export function MiniCalendar({
           const isToday = dateStr === todayStr;
           const isSelected = dateStr === selectedDate;
           const hasEvent = eventDateSet.has(dateStr);
+          const isSunday = d.getDay() === 0;
+          const isPublicHoliday =
+            showHolidays &&
+            getHolidaysForDate(dateStr).some((h) => h.kind !== 'special');
+          const isRedDay = isSunday || isPublicHoliday;
 
           return (
             <button
@@ -94,9 +106,17 @@ export function MiniCalendar({
                 isToday
                   ? 'bg-blue-600 text-white font-semibold'
                   : isSelected
-                    ? 'bg-slate-200 dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-semibold'
+                    ? `bg-slate-200 dark:bg-slate-800 font-semibold ${
+                        isRedDay
+                          ? 'text-rose-600 dark:text-rose-400'
+                          : 'text-slate-900 dark:text-slate-100'
+                      }`
                     : inCurrentMonth
-                      ? 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70'
+                      ? `${
+                          isRedDay
+                            ? 'text-rose-600 dark:text-rose-400 font-medium'
+                            : 'text-slate-700 dark:text-slate-200'
+                        } hover:bg-slate-100 dark:hover:bg-slate-800/70`
                       : 'text-slate-400 dark:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800/40'
               }`}
             >

@@ -160,6 +160,7 @@ export function Sidebar({
           weekStartsOn={preferences.weekStartsOn}
           useBuddhistEra={preferences.useBuddhistEra}
           eventDateSet={eventDateSet}
+          showHolidays={preferences.showHolidays}
         />
 
         <div className="border-t border-slate-200 dark:border-slate-800 pt-5">

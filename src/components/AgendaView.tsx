@@ -140,22 +140,31 @@ export function AgendaView({
               key={dateStr}
               className="py-5 first:pt-2 grid grid-cols-1 md:grid-cols-[220px_1fr] gap-4 items-start"
             >
-              <div className="flex items-baseline gap-2">
-                <span
-                  className={`text-sm font-semibold ${
-                    isToday
-                      ? 'text-blue-600 dark:text-blue-400'
-                      : 'text-slate-900 dark:text-slate-100'
-                  }`}
-                >
-                  {formatThaiDateFull(dateStr, useBuddhistEra)}
-                </span>
-                {isToday && (
-                  <span className="text-xs font-semibold text-blue-600 dark:text-blue-400">
-                    · วันนี้
-                  </span>
-                )}
-              </div>
+              {(() => {
+                const isSunday = parseDateStr(dateStr).getDay() === 0;
+                const isPublicHoliday = holidays.some((h) => h.kind !== 'special');
+                const isRedDay = isSunday || isPublicHoliday;
+                return (
+                  <div className="flex items-baseline gap-2">
+                    <span
+                      className={`text-sm font-semibold ${
+                        isToday
+                          ? 'text-blue-600 dark:text-blue-400'
+                          : isRedDay
+                            ? 'text-rose-600 dark:text-rose-400'
+                            : 'text-slate-900 dark:text-slate-100'
+                      }`}
+                    >
+                      {formatThaiDateFull(dateStr, useBuddhistEra)}
+                    </span>
+                    {isToday && (
+                      <span className="text-xs font-semibold text-blue-600 dark:text-blue-400">
+                        · วันนี้
+                      </span>
+                    )}
+                  </div>
+                );
+              })()}
 
               <div className="space-y-2.5">
                 {holidays.map((h) => {

@@ -146,6 +146,7 @@ export function MonthView({
           const isSunday = d.getDay() === 0;
           const isSaturday = d.getDay() === 6;
           const dayHolidays = showHolidays ? getHolidaysForDate(dateStr) : [];
+          const isPublicHoliday = dayHolidays.some((h) => h.kind !== 'special');
           const dayEvents = getEventsForDay(dateStr);
 
           const isCompactDay = dayEvents.length > 2;
@@ -196,7 +197,7 @@ export function MonthView({
                       ? 'bg-blue-600 text-white'
                       : !inCurrentMonth
                         ? 'text-slate-400 dark:text-slate-600'
-                        : isSunday
+                        : isSunday || isPublicHoliday
                           ? 'text-rose-600 dark:text-rose-400'
                           : isSaturday
                             ? 'text-blue-600 dark:text-blue-400'

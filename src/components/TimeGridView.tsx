@@ -187,19 +187,32 @@ export function TimeGridView({
             {days.map((d) => {
               const dateStr = toDateStr(d);
               const isToday = dateStr === todayStr;
+              const isSunday = d.getDay() === 0;
+              const isPublicHoliday =
+                showHolidays &&
+                getHolidaysForDate(dateStr).some((h) => h.kind !== 'special');
+              const isRedDay = isSunday || isPublicHoliday;
               return (
                 <div
                   key={dateStr}
                   className="py-2.5 px-2 text-center border-r last:border-r-0 border-slate-200 dark:border-slate-800"
                 >
-                  <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  <div
+                    className={`text-[11px] font-medium ${
+                      isRedDay
+                        ? 'text-rose-600 dark:text-rose-400'
+                        : 'text-slate-500 dark:text-slate-400'
+                    }`}
+                  >
                     {THAI_SHORT_DAYS[d.getDay()]}
                   </div>
                   <div
                     className={`mt-1 w-8 h-8 mx-auto flex items-center justify-center rounded-md text-sm tabular-nums font-semibold ${
                       isToday
                         ? 'bg-blue-600 text-white'
-                        : 'text-slate-900 dark:text-slate-100'
+                        : isRedDay
+                          ? 'text-rose-600 dark:text-rose-400'
+                          : 'text-slate-900 dark:text-slate-100'
                     }`}
                   >
                     {d.getDate()}
