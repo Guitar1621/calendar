@@ -396,6 +396,13 @@ export function EventDetailPopup({
                   <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 break-words">
                     {activeEvent.title}
                   </h3>
+                  {colorMeta.tag && (
+                    <span
+                      className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold leading-none border border-black/10 dark:border-white/10 ${colorMeta.blockClass}`}
+                    >
+                      {colorMeta.tag}
+                    </span>
+                  )}
                 </div>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
                   {dateRangeLabel}

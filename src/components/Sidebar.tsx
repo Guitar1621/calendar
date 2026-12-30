@@ -3,9 +3,9 @@ import {
   Cloud,
   Database,
   ExternalLink,
-  Eye,
   Link2,
   Moon,
+  PanelLeftClose,
   Plus,
   Share2,
   Sun,
@@ -17,6 +17,9 @@ import { MAX_QUICK_LINKS } from '../services/calendarStorage';
 import {
   CalendarCategory,
   CATEGORY_META,
+  CELL_COLOR_META,
+  CellColor,
+  GAME_TAG_COLORS,
   UserPreferences,
 } from '../types/calendar';
 import { formatThaiDateShort } from '../utils/dateUtils';
@@ -33,6 +36,8 @@ interface SidebarProps {
   eventDateSet: Set<string>;
   visibleCategories: Record<CalendarCategory, boolean>;
   onToggleCategory: (cat: CalendarCategory) => void;
+  visibleColorTags: Record<CellColor, boolean>;
+  onToggleColorTag: (color: CellColor) => void;
   preferences: UserPreferences;
   onUpdatePreferences: (patch: Partial<UserPreferences>) => void;
   storageStats: {
@@ -46,6 +51,8 @@ interface SidebarProps {
   isPurgingExpired: boolean;
   readOnly?: boolean;
   onOpenShare?: () => void;
+  desktopCollapsed?: boolean;
+  onToggleDesktopCollapse?: () => void;
 }
 
 export function Sidebar({
@@ -56,6 +63,8 @@ export function Sidebar({
   eventDateSet,
   visibleCategories,
   onToggleCategory,
+  visibleColorTags,
+  onToggleColorTag,
   preferences,
   onUpdatePreferences,
   storageStats,
@@ -63,6 +72,8 @@ export function Sidebar({
   isPurgingExpired,
   readOnly = false,
   onOpenShare,
+  desktopCollapsed = false,
+  onToggleDesktopCollapse,
 }: SidebarProps) {
   const categories = Object.values(CATEGORY_META);
   const quickLinks = preferences.quickLinks || [];
@@ -115,14 +126,27 @@ export function Sidebar({
             </span>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={onCloseMobile}
-          aria-label="ปิดแถบด้านข้าง"
-          className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:bg-slate-800"
-        >
-          <X className="w-5 h-5" />
-        </button>
+        <div className="flex items-center gap-1 shrink-0">
+          {onToggleDesktopCollapse && (
+            <button
+              type="button"
+              onClick={onToggleDesktopCollapse}
+              title="พับแถบด้านข้าง"
+              aria-label="พับแถบด้านข้าง"
+              className="hidden lg:flex w-8 h-8 items-center justify-center rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800 transition-colors"
+            >
+              <PanelLeftClose className="w-4 h-4" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onCloseMobile}
+            aria-label="ปิดแถบด้านข้าง"
+            className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:bg-slate-800"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
       </div>
 
       {/* Scrollable Body */}
@@ -188,6 +212,41 @@ export function Sidebar({
                 วันหยุดและวันพิเศษ
               </span>
             </button>
+          </div>
+        </div>
+
+        {/* Game Color Tags */}
+        <div className="border-t border-slate-200 dark:border-slate-800 pt-5">
+          <h2 className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-3">
+            แท็กตามสีกิจกรรม
+          </h2>
+          <div className="space-y-1.5">
+            {GAME_TAG_COLORS.map((colorId) => {
+              const meta = CELL_COLOR_META[colorId];
+              const checked = visibleColorTags[colorId] !== false;
+              const darkCheck = colorId === 'amber' || colorId === 'cyan' || colorId === 'emerald';
+              return (
+                <button
+                  key={colorId}
+                  type="button"
+                  onClick={() => onToggleColorTag(colorId)}
+                  className="w-full flex items-center gap-3 px-2 py-2 rounded-lg text-left hover:bg-slate-200/60 dark:hover:bg-slate-800/70 transition-colors focus-visible:outline-2 focus-visible:outline-blue-600"
+                >
+                  <span
+                    className={`w-4 h-4 rounded flex items-center justify-center border transition-colors shrink-0 ${
+                      checked
+                        ? `${meta.swatchClass} ${darkCheck ? 'text-slate-950' : 'text-white'}`
+                        : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950'
+                    }`}
+                  >
+                    {checked && <Check className="w-3 h-3 stroke-[3]" />}
+                  </span>
+                  <span className="text-sm text-slate-800 dark:text-slate-200 truncate">
+                    {meta.tag || meta.label}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -442,60 +501,57 @@ export function Sidebar({
       </div>
 
       {/* Central Cloud Workspace Footer */}
-      <div className="p-4 border-t border-slate-200 dark:border-slate-800 shrink-0 pb-safe space-y-2.5">
-        {readOnly ? (
-          <div className="flex items-start gap-2.5 p-2.5 rounded-xl bg-amber-50/85 dark:bg-amber-950/35 border border-amber-200/80 dark:border-amber-800/60">
-            <div className="w-8 h-8 rounded-lg bg-amber-100 dark:bg-amber-900/70 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
-              <Eye className="w-4 h-4" />
+      {!readOnly && (
+        <div className="p-4 border-t border-slate-200 dark:border-slate-800 shrink-0 pb-safe space-y-2.5">
+          {onOpenShare && (
+            <button
+              type="button"
+              onClick={() => {
+                onCloseMobile();
+                onOpenShare();
+              }}
+              className="w-full flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-blue-200 dark:border-blue-800/70 bg-blue-50/80 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-950/70 transition-colors"
+            >
+              <Share2 className="w-3.5 h-3.5 shrink-0" />
+              <span>แชร์ลิงก์ดูอย่างเดียว</span>
+            </button>
+          )}
+          <div className="flex items-start gap-2.5 p-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/35 border border-emerald-200/80 dark:border-emerald-800/60">
+            <div className="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-900/70 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+              <Cloud className="w-4 h-4" />
             </div>
             <div className="min-w-0">
               <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
-                โหมดดูอย่างเดียว
+                ระบบคลาวด์กลาง
               </p>
               <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug mt-0.5">
-                อัปเดตเรียลไทม์โดยไม่ต้องล็อกอิน และไม่สามารถแก้ไขรายการได้
+                บันทึกและอัปเดตทุกเครื่องเรียลไทม์โดยไม่ต้องล็อกอิน
               </p>
             </div>
           </div>
-        ) : (
-          <>
-            {onOpenShare && (
-              <button
-                type="button"
-                onClick={() => {
-                  onCloseMobile();
-                  onOpenShare();
-                }}
-                className="w-full flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-blue-200 dark:border-blue-800/70 bg-blue-50/80 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-950/70 transition-colors"
-              >
-                <Share2 className="w-3.5 h-3.5 shrink-0" />
-                <span>แชร์ลิงก์ดูอย่างเดียว</span>
-              </button>
-            )}
-            <div className="flex items-start gap-2.5 p-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/35 border border-emerald-200/80 dark:border-emerald-800/60">
-              <div className="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-900/70 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
-                <Cloud className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
-                  ระบบคลาวด์กลาง
-                </p>
-                <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug mt-0.5">
-                  บันทึกและอัปเดตทุกเครื่องเรียลไทม์โดยไม่ต้องล็อกอิน
-                </p>
-              </div>
-            </div>
-          </>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 
   return (
     <>
-      {/* Desktop Fixed Sidebar */}
-      <aside className="hidden lg:block w-[272px] shrink-0 h-full">
-        {sidebarContent}
+      {/* Desktop Collapsible Sidebar */}
+      <aside
+        aria-hidden={desktopCollapsed}
+        className={`hidden lg:block shrink-0 h-full overflow-hidden transition-[width] duration-200 ease-out ${
+          desktopCollapsed ? 'w-0' : 'w-[272px]'
+        }`}
+      >
+        <div
+          className={`w-[272px] h-full transition-opacity duration-150 ${
+            desktopCollapsed
+              ? 'opacity-0 invisible pointer-events-none'
+              : 'opacity-100 visible'
+          }`}
+        >
+          {sidebarContent}
+        </div>
       </aside>
 
       {/* Mobile Drawer Sidebar */}

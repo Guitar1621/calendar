@@ -4,11 +4,11 @@ import {
   ChevronLeft,
   ChevronRight,
   Columns3,
-  Eye,
   Link2,
   ListTodo,
   Lock,
   Menu,
+  PanelLeftOpen,
   Plus,
   Search,
   Share2,
@@ -52,6 +52,8 @@ import {
   CalendarCategory,
   CalendarEvent,
   CalendarViewMode,
+  CELL_COLOR_META,
+  CellColor,
   ThaiHoliday,
   UserPreferences,
 } from './types/calendar';
@@ -125,9 +127,39 @@ export default function App() {
     gaming: true,
   });
 
+  const [visibleColorTags, setVisibleColorTags] = useState<
+    Record<CellColor, boolean>
+  >({
+    default: true,
+    cyan: true,
+    midnight: true,
+    amber: true,
+    rose: true,
+    emerald: true,
+    violet: true,
+  });
+
   const [searchQuery, setSearchQuery] = useState('');
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('wanwela_sidebar_collapsed_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        'wanwela_sidebar_collapsed_v1',
+        sidebarCollapsed ? '1' : '0'
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }, [sidebarCollapsed]);
 
   // Create / Edit / Import / Share Modals state
   const [modalOpen, setModalOpen] = useState(false);
@@ -276,15 +308,19 @@ export default function App() {
     const q = searchQuery.trim().toLowerCase();
     return cloudEvents.filter((ev) => {
       if (!visibleCategories[ev.category]) return false;
+      const colorId = ev.cellColor || 'default';
+      if (visibleColorTags[colorId] === false) return false;
       if (!q) return true;
+      const tag = CELL_COLOR_META[colorId]?.tag?.toLowerCase() || '';
       return (
         ev.title.toLowerCase().includes(q) ||
         ev.description.toLowerCase().includes(q) ||
         ev.location.toLowerCase().includes(q) ||
+        tag.includes(q) ||
         (ev.links || []).some((lnk) => lnk.toLowerCase().includes(q))
       );
     });
-  }, [cloudEvents, visibleCategories, searchQuery]);
+  }, [cloudEvents, visibleCategories, visibleColorTags, searchQuery]);
 
   const popupDayEvents = useMemo(() => {
     if (!popupState.isOpen) return [];
@@ -813,6 +849,10 @@ export default function App() {
         onToggleCategory={(cat) =>
           setVisibleCategories((prev) => ({ ...prev, [cat]: !prev[cat] }))
         }
+        visibleColorTags={visibleColorTags}
+        onToggleColorTag={(color) =>
+          setVisibleColorTags((prev) => ({ ...prev, [color]: !prev[color] }))
+        }
         preferences={preferences}
         onUpdatePreferences={handleUpdatePreferences}
         storageStats={storageStats}
@@ -820,13 +860,15 @@ export default function App() {
         isPurgingExpired={isPurgingExpired}
         readOnly={isReadOnly}
         onOpenShare={() => setShareModalOpen(true)}
+        desktopCollapsed={sidebarCollapsed}
+        onToggleDesktopCollapse={() => setSidebarCollapsed((v) => !v)}
       />
 
       {/* Main Workspace */}
       <div className="flex-1 min-w-0 flex flex-col h-full relative">
         {/* Top Workspace Header */}
         <header className="min-h-13 md:min-h-16 px-2.5 sm:px-4 lg:px-5 py-1.5 md:py-2 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-x-2 gap-y-2 bg-white dark:bg-slate-950 shrink-0 z-20">
-          {/* Left: Mobile drawer trigger + Brand Icon (mobile) + Today + Prev/Next + Active Date Title */}
+          {/* Left: Mobile drawer trigger + Desktop expand trigger + Brand Icon + Today + Prev/Next + Active Date Title */}
           <div className="flex items-center gap-1 sm:gap-2 min-w-0">
             <button
               type="button"
@@ -837,7 +879,21 @@ export default function App() {
               <Menu className="w-5 h-5" />
             </button>
 
-            <AppBrandIcon className="w-6 h-6 shrink-0 lg:hidden" />
+            {sidebarCollapsed && (
+              <button
+                type="button"
+                onClick={() => setSidebarCollapsed(false)}
+                title="ขยายแถบด้านข้าง"
+                aria-label="ขยายแถบด้านข้าง"
+                className="hidden lg:flex w-9 h-9 items-center justify-center rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:text-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
+              >
+                <PanelLeftOpen className="w-4.5 h-4.5" />
+              </button>
+            )}
+
+            <AppBrandIcon
+              className={`w-6 h-6 shrink-0 ${sidebarCollapsed ? '' : 'lg:hidden'}`}
+            />
 
             <button
               type="button"
@@ -941,15 +997,7 @@ export default function App() {
               })}
             </div>
 
-            {isReadOnly ? (
-              <div
-                title="ลิงก์นี้เปิดในโหมดดูอย่างเดียว ไม่สามารถเพิ่ม แก้ไข หรือลบรายการได้"
-                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 h-9 md:h-auto md:py-2 rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0"
-              >
-                <Eye className="w-4 h-4 shrink-0" />
-                <span>ดูอย่างเดียว</span>
-              </div>
-            ) : (
+            {!isReadOnly && (
               <>
                 {/* Share Read-Only Link Button */}
                 <button

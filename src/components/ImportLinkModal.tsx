@@ -402,23 +402,33 @@ export function ImportLinkModal({
 
               {/* Color Swatches & Category */}
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-1.5">
-                  {Object.values(CELL_COLOR_META).map((c) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => setCellColor(c.id)}
-                      title={c.label}
-                      aria-label={c.label}
-                      className={`w-6 h-6 rounded-md border transition-transform ${
-                        c.swatchClass
-                      } ${
-                        cellColor === c.id
-                          ? 'ring-2 ring-blue-600 scale-110'
-                          : 'opacity-80 hover:opacity-100'
-                      }`}
-                    />
-                  ))}
+                <div className="space-y-1">
+                  <div className="flex items-center gap-1.5">
+                    {Object.values(CELL_COLOR_META).map((c) => {
+                      const label = c.tag ? `${c.label} · ${c.tag}` : c.label;
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => setCellColor(c.id)}
+                          title={label}
+                          aria-label={label}
+                          className={`w-6 h-6 rounded-md border transition-transform ${
+                            c.swatchClass
+                          } ${
+                            cellColor === c.id
+                              ? 'ring-2 ring-blue-600 scale-110'
+                              : 'opacity-80 hover:opacity-100'
+                          }`}
+                        />
+                      );
+                    })}
+                  </div>
+                  {CELL_COLOR_META[cellColor]?.tag && (
+                    <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      แท็ก: {CELL_COLOR_META[cellColor].tag}
+                    </p>
+                  )}
                 </div>
 
                 <select

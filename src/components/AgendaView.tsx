@@ -4,6 +4,7 @@ import { THAI_HOLIDAYS } from '../data/thaiHolidays';
 import {
   CalendarEvent,
   CATEGORY_META,
+  CELL_COLOR_META,
   ThaiHoliday,
 } from '../types/calendar';
 import {
@@ -185,6 +186,7 @@ export function AgendaView({
 
                 {dayEvents.map((ev) => {
                   const meta = CATEGORY_META[ev.category];
+                  const colorMeta = CELL_COLOR_META[ev.cellColor || 'default'];
                   return (
                     <button
                       key={ev.id}
@@ -194,7 +196,7 @@ export function AgendaView({
                     >
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         <div className="min-w-0 space-y-1">
-                          <div className="flex items-center gap-2.5">
+                          <div className="flex items-center gap-2 flex-wrap">
                             <span
                               aria-hidden="true"
                               className={`w-2.5 h-2.5 rounded-full shrink-0 ${meta.dotClass}`}
@@ -202,6 +204,13 @@ export function AgendaView({
                             <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
                               {ev.title}
                             </span>
+                            {colorMeta.tag && (
+                              <span
+                                className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold leading-none border border-black/10 dark:border-white/10 ${colorMeta.blockClass}`}
+                              >
+                                {colorMeta.tag}
+                              </span>
+                            )}
                           </div>
                           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400 pl-5">
                             <span>{meta.label}</span>

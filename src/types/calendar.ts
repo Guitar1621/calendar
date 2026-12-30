@@ -68,12 +68,15 @@ export interface CategoryMeta {
 export interface CellColorMeta {
   id: CellColor;
   label: string;
+  tag?: string;
   swatchClass: string;
   blockClass: string;
   cellBgClass: string;
   titleTextClass: string;
   dateTextClass: string;
 }
+
+export const GAME_TAG_COLORS: CellColor[] = ['rose', 'cyan', 'emerald', 'amber'];
 
 export const CELL_COLOR_META: Record<CellColor, CellColorMeta> = {
   default: {
@@ -88,6 +91,7 @@ export const CELL_COLOR_META: Record<CellColor, CellColorMeta> = {
   emerald: {
     id: 'emerald',
     label: 'เขียว',
+    tag: 'Genshin Impact',
     swatchClass: 'bg-lime-500 border-lime-600',
     blockClass: 'bg-lime-500 text-slate-950 dark:bg-lime-500 dark:text-slate-950',
     cellBgClass: 'bg-lime-500/20 dark:bg-lime-900/40',
@@ -97,6 +101,7 @@ export const CELL_COLOR_META: Record<CellColor, CellColorMeta> = {
   rose: {
     id: 'rose',
     label: 'แดง',
+    tag: 'Honkai: Star Rail',
     swatchClass: 'bg-red-600 border-red-700',
     blockClass: 'bg-red-600 text-white dark:bg-red-600 dark:text-white',
     cellBgClass: 'bg-red-500/15 dark:bg-red-900/40',
@@ -106,6 +111,7 @@ export const CELL_COLOR_META: Record<CellColor, CellColorMeta> = {
   amber: {
     id: 'amber',
     label: 'เหลืองทอง',
+    tag: 'Zenless Zone Zero',
     swatchClass: 'bg-amber-300 border-amber-400',
     blockClass: 'bg-amber-300 text-slate-950 dark:bg-amber-300 dark:text-slate-950',
     cellBgClass: 'bg-amber-300/25 dark:bg-amber-900/40',
@@ -115,6 +121,7 @@ export const CELL_COLOR_META: Record<CellColor, CellColorMeta> = {
   cyan: {
     id: 'cyan',
     label: 'ฟ้าสดใส',
+    tag: 'Wuthering Waves',
     swatchClass: 'bg-cyan-300 border-cyan-500',
     blockClass: 'bg-cyan-300 text-slate-950 dark:bg-cyan-400 dark:text-slate-950',
     cellBgClass: 'bg-cyan-300/25 dark:bg-cyan-900/40',

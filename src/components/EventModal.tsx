@@ -538,8 +538,10 @@ export function EventModal({
                         : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
                     }`}
                   >
-                    <span className={`w-3.5 h-3.5 rounded border ${color.swatchClass}`} />
-                    <span>{color.label}</span>
+                    <span className={`w-3.5 h-3.5 rounded border shrink-0 ${color.swatchClass}`} />
+                    <span>
+                      {color.tag ? `${color.label} · ${color.tag}` : color.label}
+                    </span>
                   </button>
                 );
               })}
