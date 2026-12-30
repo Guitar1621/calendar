@@ -177,10 +177,10 @@ export const CATEGORY_META: Record<CalendarCategory, CategoryMeta> = {
   gaming: {
     id: 'gaming',
     label: 'คอนเทนต์เกม',
-    dotClass: 'bg-rose-600 dark:bg-rose-400',
-    bgClass: 'bg-rose-50 dark:bg-rose-950/60',
-    textClass: 'text-rose-800 dark:text-rose-200',
-    borderClass: 'border-rose-200 dark:border-rose-800/80',
+    dotClass: 'bg-cyan-500 dark:bg-cyan-400',
+    bgClass: 'bg-cyan-50 dark:bg-cyan-950/60',
+    textClass: 'text-cyan-800 dark:text-cyan-200',
+    borderClass: 'border-cyan-200 dark:border-cyan-800/80',
   },
 };
 

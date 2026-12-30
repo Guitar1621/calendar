@@ -22,6 +22,7 @@ interface TimeGridViewProps {
   weekStartsOn: 0 | 1;
   showHolidays: boolean;
   isBoardLocked: boolean;
+  readOnly?: boolean;
   events: CalendarEvent[];
   onCreateAtSlot: (dateStr: string, startTime: string, endTime: string) => void;
   onSelectEvent: (event: CalendarEvent) => void;
@@ -108,12 +109,14 @@ export function TimeGridView({
   weekStartsOn,
   showHolidays,
   isBoardLocked,
+  readOnly = false,
   events,
   onCreateAtSlot,
   onSelectEvent,
   onMoveEvent,
   onSelectHoliday,
 }: TimeGridViewProps) {
+  const effectiveLocked = readOnly || isBoardLocked;
   const scrollRef = useRef<HTMLDivElement>(null);
   const [draggedEventId, setDraggedEventId] = useState<string | null>(null);
   const [dragTargetSlot, setDragTargetSlot] = useState<{
@@ -149,7 +152,7 @@ export function TimeGridView({
   const nowTop = (nowMinutes / 60) * HOUR_HEIGHT;
 
   const handleDragStart = (e: DragEvent<HTMLButtonElement>, ev: CalendarEvent) => {
-    if (isBoardLocked || ev.isLocked) {
+    if (effectiveLocked || ev.isLocked) {
       e.preventDefault();
       return;
     }
@@ -230,13 +233,13 @@ export function TimeGridView({
                 <div
                   key={dateStr}
                   onDragOver={(e) => {
-                    if (isBoardLocked || !draggedEventId) return;
+                    if (effectiveLocked || !draggedEventId) return;
                     e.preventDefault();
                     setDragTargetSlot({ dateStr, hour: null });
                   }}
                   onDrop={(e) => {
                     e.preventDefault();
-                    if (isBoardLocked) {
+                    if (effectiveLocked) {
                       handleDragEnd();
                       return;
                     }
@@ -266,7 +269,7 @@ export function TimeGridView({
                   ))}
                   {allDayEvents.map((ev) => {
                     const meta = CATEGORY_META[ev.category];
-                    const canDrag = !isBoardLocked && !ev.isLocked;
+                    const canDrag = !effectiveLocked && !ev.isLocked;
                     return (
                       <button
                         key={ev.id}
@@ -350,13 +353,13 @@ export function TimeGridView({
                         type="button"
                         aria-label={`สร้างกิจกรรมวันที่ ${dateStr} เวลา ${String(hour).padStart(2, '0')}:00`}
                         onDragOver={(e) => {
-                          if (isBoardLocked || !draggedEventId) return;
+                          if (effectiveLocked || !draggedEventId) return;
                           e.preventDefault();
                           setDragTargetSlot({ dateStr, hour });
                         }}
                         onDrop={(e) => {
                           e.preventDefault();
-                          if (isBoardLocked) {
+                          if (effectiveLocked) {
                             handleDragEnd();
                             return;
                           }
@@ -367,14 +370,17 @@ export function TimeGridView({
                           }
                         }}
                         onClick={() => {
+                          if (readOnly) return;
                           const start = minutesToTime(hour * 60);
                           const end = minutesToTime(Math.min(23 * 60 + 59, (hour + 1) * 60));
                           onCreateAtSlot(dateStr, start, end);
                         }}
                         className={`w-full block border-b border-slate-100 dark:border-slate-800/70 transition-colors text-left ${
-                          isSlotTarget
-                            ? 'bg-blue-100/80 dark:bg-blue-950/60 ring-1 ring-inset ring-blue-600'
-                            : 'hover:bg-blue-50/40 dark:hover:bg-blue-950/20'
+                          readOnly
+                            ? 'cursor-default'
+                            : isSlotTarget
+                              ? 'bg-blue-100/80 dark:bg-blue-950/60 ring-1 ring-inset ring-blue-600'
+                              : 'hover:bg-blue-50/40 dark:hover:bg-blue-950/20'
                         }`}
                         style={{ height: `${HOUR_HEIGHT}px` }}
                       />
@@ -396,7 +402,7 @@ export function TimeGridView({
                   {/* Positioned Events */}
                   {laidOut.map(({ event: ev, top, height, col, totalCols }) => {
                     const meta = CATEGORY_META[ev.category];
-                    const canDrag = !isBoardLocked && !ev.isLocked;
+                    const canDrag = !effectiveLocked && !ev.isLocked;
                     const widthPct = 100 / totalCols;
                     const leftPct = col * widthPct;
                     return (

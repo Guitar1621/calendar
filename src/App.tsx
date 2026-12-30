@@ -4,12 +4,14 @@ import {
   ChevronLeft,
   ChevronRight,
   Columns3,
+  Eye,
   Link2,
   ListTodo,
   Lock,
   Menu,
   Plus,
   Search,
+  Share2,
   Undo2,
   Unlock,
   UploadCloud,
@@ -22,6 +24,7 @@ import { EventDetailPopup } from './components/EventDetailPopup';
 import { EventModal } from './components/EventModal';
 import { ImportLinkModal } from './components/ImportLinkModal';
 import { MonthView } from './components/MonthView';
+import { ShareLinkModal } from './components/ShareLinkModal';
 import { Sidebar } from './components/Sidebar';
 import { TimeGridView } from './components/TimeGridView';
 import {
@@ -89,6 +92,17 @@ interface UndoMoveState {
 }
 
 export default function App() {
+  const isReadOnly = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    const params = new URLSearchParams(window.location.search);
+    return (
+      params.get('mode') === 'view' ||
+      params.get('readonly') === '1' ||
+      params.get('view') === '1' ||
+      window.location.hash === '#view'
+    );
+  }, []);
+
   const [viewMode, setViewMode] = useState<CalendarViewMode>('month');
   const [currentDate, setCurrentDate] = useState<Date>(() => new Date());
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayStr());
@@ -115,9 +129,10 @@ export default function App() {
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
-  // Create / Edit / Import Modals state
+  // Create / Edit / Import / Share Modals state
   const [modalOpen, setModalOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
   const [selectedHoliday, setSelectedHoliday] = useState<ThaiHoliday | null>(null);
   const [modalInitialDate, setModalInitialDate] = useState<string>(() => getTodayStr());
@@ -158,17 +173,19 @@ export default function App() {
     let active = true;
     const initialPrefs = loadLocalPreferences();
 
-    ensureSharedCalendarInitialized(initialPrefs)
-      .then(() => {
-        if (active) setRemotePrefsExist(true);
-      })
-      .catch(() => {
-        if (active) {
-          setNotice(
-            'ไม่สามารถสร้างตารางข้อมูลเริ่มต้นบน Firebase Cloud ได้ กรุณาตรวจสอบการเชื่อมต่อ'
-          );
-        }
-      });
+    if (!isReadOnly) {
+      ensureSharedCalendarInitialized(initialPrefs)
+        .then(() => {
+          if (active) setRemotePrefsExist(true);
+        })
+        .catch(() => {
+          if (active) {
+            setNotice(
+              'ไม่สามารถสร้างตารางข้อมูลเริ่มต้นบน Firebase Cloud ได้ กรุณาตรวจสอบการเชื่อมต่อ'
+            );
+          }
+        });
+    }
 
     const unsubEvents = subscribeSharedEvents(
       (items) => {
@@ -198,24 +215,28 @@ export default function App() {
           ...remotePrefs,
           theme: prev.theme,
         };
-        saveLocalPreferences(merged);
+        if (!isReadOnly) {
+          saveLocalPreferences(merged);
+        }
         return merged;
       });
     });
 
     // Migrate any custom local events created before central cloud mode once
-    const legacyLocal = loadLegacyUnsyncedLocalEvents();
-    if (legacyLocal.length > 0) {
-      syncLocalEventsToSharedFirestore(legacyLocal)
-        .then((count) => {
-          markLegacyLocalEventsMigrated();
-          if (active && count > 0) {
-            setNotice(`ย้ายกิจกรรมเดิมในเครื่องจำนวน ${count} รายการขึ้นระบบคลาวด์กลางแล้ว`);
-          }
-        })
-        .catch(() => {
-          // Retry on next load if offline
-        });
+    if (!isReadOnly) {
+      const legacyLocal = loadLegacyUnsyncedLocalEvents();
+      if (legacyLocal.length > 0) {
+        syncLocalEventsToSharedFirestore(legacyLocal)
+          .then((count) => {
+            markLegacyLocalEventsMigrated();
+            if (active && count > 0) {
+              setNotice(`ย้ายกิจกรรมเดิมในเครื่องจำนวน ${count} รายการขึ้นระบบคลาวด์กลางแล้ว`);
+            }
+          })
+          .catch(() => {
+            // Retry on next load if offline
+          });
+      }
     }
 
     return () => {
@@ -223,11 +244,11 @@ export default function App() {
       unsubEvents();
       unsubPrefs();
     };
-  }, []);
+  }, [isReadOnly]);
 
   // Automatic 1-year retention purge for Firestore (runs once per session)
   useEffect(() => {
-    if (cloudLoading || hasAutoPurgedCloudRef.current) return;
+    if (isReadOnly || cloudLoading || hasAutoPurgedCloudRef.current) return;
     hasAutoPurgedCloudRef.current = true;
 
     const cutoff = getRetentionCutoffDateStr();
@@ -247,7 +268,7 @@ export default function App() {
           // Handled inside storage helper
         });
     }
-  }, [cloudLoading, cloudEvents]);
+  }, [isReadOnly, cloudLoading, cloudEvents]);
 
   const storageStats = useMemo(() => getStorageStats(cloudEvents), [cloudEvents]);
 
@@ -288,6 +309,31 @@ export default function App() {
       const onlyLocalTheme =
         Object.keys(patch).length === 1 && patch.theme !== undefined;
 
+      if (isReadOnly) {
+        if (onlyLocalTheme || patch.theme !== undefined || patch.useBuddhistEra !== undefined || patch.weekStartsOn !== undefined || patch.showHolidays !== undefined) {
+          setPreferences((prev) => {
+            const safePatch: Partial<UserPreferences> = {};
+            if (patch.theme !== undefined) safePatch.theme = patch.theme;
+            if (patch.useBuddhistEra !== undefined)
+              safePatch.useBuddhistEra = patch.useBuddhistEra;
+            if (patch.weekStartsOn !== undefined)
+              safePatch.weekStartsOn = patch.weekStartsOn;
+            if (patch.showHolidays !== undefined)
+              safePatch.showHolidays = patch.showHolidays;
+            const next: UserPreferences = {
+              ...DEFAULT_PREFERENCES,
+              ...prev,
+              ...safePatch,
+            };
+            if (onlyLocalTheme) {
+              saveLocalPreferences({ ...loadLocalPreferences(), theme: next.theme });
+            }
+            return next;
+          });
+        }
+        return;
+      }
+
       setPreferences((prev) => {
         const next: UserPreferences = { ...DEFAULT_PREFERENCES, ...prev, ...patch };
         saveLocalPreferences(next);
@@ -301,10 +347,11 @@ export default function App() {
         return next;
       });
     },
-    [remotePrefsExist]
+    [isReadOnly, remotePrefsExist]
   );
 
   const handleManualPurgeExpired = async () => {
+    if (isReadOnly) return;
     const cutoff = getRetentionCutoffDateStr();
     const expired = cloudEvents.filter((ev) => isEventExpired(ev, cutoff));
     setUndoMove(null);
@@ -350,6 +397,7 @@ export default function App() {
 
   const openCreateModal = useCallback(
     (dateStr?: string, startTime = '09:00', endTime = '10:00') => {
+      if (isReadOnly) return;
       setPopupState((prev) => ({ ...prev, isOpen: false }));
       setEditingEvent(null);
       setSelectedHoliday(null);
@@ -358,23 +406,28 @@ export default function App() {
       setModalInitialEndTime(endTime);
       setModalOpen(true);
     },
-    [selectedDate]
+    [isReadOnly, selectedDate]
   );
 
-  const openEditModal = useCallback((ev: CalendarEvent) => {
-    setPopupState((prev) => ({ ...prev, isOpen: false }));
-    setSelectedHoliday(null);
-    setEditingEvent(ev);
-    setModalInitialDate(ev.startDate);
-    setModalInitialStartTime(ev.startTime);
-    setModalInitialEndTime(ev.endTime);
-    setModalOpen(true);
-  }, []);
+  const openEditModal = useCallback(
+    (ev: CalendarEvent) => {
+      if (isReadOnly) return;
+      setPopupState((prev) => ({ ...prev, isOpen: false }));
+      setSelectedHoliday(null);
+      setEditingEvent(ev);
+      setModalInitialDate(ev.startDate);
+      setModalInitialStartTime(ev.startTime);
+      setModalInitialEndTime(ev.endTime);
+      setModalOpen(true);
+    },
+    [isReadOnly]
+  );
 
   const openEventPopup = useCallback(
     (dateStr: string, dayEvents: CalendarEvent[], index: number) => {
       setSelectedDate(dateStr);
       if (dayEvents.length === 0) {
+        if (isReadOnly) return;
         openCreateModal(dateStr);
         return;
       }
@@ -385,18 +438,22 @@ export default function App() {
         initialOpenCopy: false,
       });
     },
-    [openCreateModal]
+    [isReadOnly, openCreateModal]
   );
 
-  const openCopyPopup = useCallback((dateStr: string) => {
-    setSelectedDate(dateStr);
-    setPopupState({
-      isOpen: true,
-      dateStr,
-      initialIndex: 0,
-      initialOpenCopy: true,
-    });
-  }, []);
+  const openCopyPopup = useCallback(
+    (dateStr: string) => {
+      if (isReadOnly) return;
+      setSelectedDate(dateStr);
+      setPopupState({
+        isOpen: true,
+        dateStr,
+        initialIndex: 0,
+        initialOpenCopy: true,
+      });
+    },
+    [isReadOnly]
+  );
 
   const openSingleEventPopup = useCallback(
     (ev: CalendarEvent) => {
@@ -432,6 +489,7 @@ export default function App() {
       data: Omit<CalendarEvent, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>,
       existingId?: string
     ) => {
+      if (isReadOnly) return;
       const cutoff = getRetentionCutoffDateStr();
       if (data.endDate < cutoff) {
         setUndoMove(null);
@@ -444,11 +502,12 @@ export default function App() {
         await createSharedEventInFirestore(data);
       }
     },
-    []
+    [isReadOnly]
   );
 
   const handleMoveEvent = useCallback(
     async (eventId: string, targetDateStr: string, targetStartTime?: string) => {
+      if (isReadOnly) return;
       if (preferences.isBoardLocked) {
         setUndoMove(null);
         setNotice('ตารางถูกล็อกอยู่ กรุณากดปลดล็อกตารางก่อนย้ายวัน');
@@ -532,6 +591,7 @@ export default function App() {
       }
     },
     [
+      isReadOnly,
       cloudEvents,
       handleSaveEvent,
       preferences.isBoardLocked,
@@ -540,7 +600,7 @@ export default function App() {
   );
 
   const handleUndoMove = async () => {
-    if (!undoMove) return;
+    if (isReadOnly || !undoMove) return;
     const target = cloudEvents.find((ev) => ev.id === undoMove.eventId);
     const snapshot = undoMove;
     setUndoMove(null);
@@ -579,6 +639,7 @@ export default function App() {
       Pick<CalendarEvent, 'description' | 'images' | 'links' | 'isLocked'>
     >
   ) => {
+    if (isReadOnly) return;
     const merged: Omit<CalendarEvent, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'> = {
       title: ev.title,
       description: patch.description ?? ev.description,
@@ -603,6 +664,7 @@ export default function App() {
   };
 
   const handleDeleteEvent = async (eventId: string) => {
+    if (isReadOnly) return;
     try {
       await deleteSharedEventInFirestore(eventId);
     } catch {
@@ -616,6 +678,7 @@ export default function App() {
       sourceDateStr: string,
       targetDateStr: string
     ) => {
+      if (isReadOnly) return;
       setUndoMove(null);
       try {
         const copiedCount = await copyEventsToTargetDateInFirestore(
@@ -638,11 +701,11 @@ export default function App() {
         setNotice('ไม่สามารถคัดลอกรายการไปยังวันอื่นได้ กรุณาลองใหม่');
       }
     },
-    [preferences.useBuddhistEra]
+    [isReadOnly, preferences.useBuddhistEra]
   );
 
   const handleSeedCloudSamples = async () => {
-    if (isSeedingSamples) return;
+    if (isReadOnly || isSeedingSamples) return;
     setIsSeedingSamples(true);
     setUndoMove(null);
     setNotice(null);
@@ -660,6 +723,10 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (shareModalOpen) {
+          setShareModalOpen(false);
+          return;
+        }
         if (importModalOpen) {
           setImportModalOpen(false);
           return;
@@ -683,13 +750,19 @@ export default function App() {
         (target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
           target.tagName === 'SELECT');
-      if (isTyping || modalOpen || importModalOpen || popupState.isOpen) {
+      if (
+        isTyping ||
+        modalOpen ||
+        importModalOpen ||
+        shareModalOpen ||
+        popupState.isOpen
+      ) {
         return;
       }
 
       if (e.key === 't' || e.key === 'T') {
         handleNavigate(0);
-      } else if (e.key === 'n' || e.key === 'N') {
+      } else if (!isReadOnly && (e.key === 'n' || e.key === 'N')) {
         e.preventDefault();
         openCreateModal();
       }
@@ -697,8 +770,10 @@ export default function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    isReadOnly,
     modalOpen,
     importModalOpen,
+    shareModalOpen,
     popupState.isOpen,
     handleNavigate,
     openCreateModal,
@@ -743,6 +818,8 @@ export default function App() {
         storageStats={storageStats}
         onManualPurgeExpired={handleManualPurgeExpired}
         isPurgingExpired={isPurgingExpired}
+        readOnly={isReadOnly}
+        onOpenShare={() => setShareModalOpen(true)}
       />
 
       {/* Main Workspace */}
@@ -864,60 +941,84 @@ export default function App() {
               })}
             </div>
 
-            {/* Board Lock Toggle */}
-            <button
-              type="button"
-              onClick={() =>
-                handleUpdatePreferences({
-                  isBoardLocked: !preferences.isBoardLocked,
-                })
-              }
-              title={
-                preferences.isBoardLocked
-                  ? 'ปลดล็อกให้ลากย้ายวันได้'
-                  : 'ล็อกทั้งตารางไม่ให้เผลอลากย้าย'
-              }
-              aria-label={
-                preferences.isBoardLocked ? 'ปลดล็อกตาราง' : 'ล็อกตาราง'
-              }
-              className={`inline-flex items-center justify-center gap-1.5 w-10 h-10 md:w-auto md:h-auto md:px-3 md:py-2 text-xs sm:text-sm font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
-                preferences.isBoardLocked
-                  ? 'bg-amber-50 border-amber-300 text-amber-800 dark:bg-amber-950/60 dark:border-amber-700 dark:text-amber-300'
-                  : 'bg-white dark:bg-slate-900 border-slate-200 md:border-slate-300 dark:border-slate-800 md:dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
-              }`}
-            >
-              {preferences.isBoardLocked ? (
-                <>
-                  <Lock className="w-4 h-4 shrink-0" />
-                  <span className="hidden xl:inline">ล็อกตารางอยู่</span>
-                </>
-              ) : (
-                <>
-                  <Unlock className="w-4 h-4 shrink-0" />
-                  <span className="hidden xl:inline">ล็อกการย้าย</span>
-                </>
-              )}
-            </button>
+            {isReadOnly ? (
+              <div
+                title="ลิงก์นี้เปิดในโหมดดูอย่างเดียว ไม่สามารถเพิ่ม แก้ไข หรือลบรายการได้"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 h-9 md:h-auto md:py-2 rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0"
+              >
+                <Eye className="w-4 h-4 shrink-0" />
+                <span>ดูอย่างเดียว</span>
+              </div>
+            ) : (
+              <>
+                {/* Share Read-Only Link Button */}
+                <button
+                  type="button"
+                  onClick={() => setShareModalOpen(true)}
+                  title="แชร์ลิงก์แบบดูอย่างเดียว"
+                  aria-label="แชร์ลิงก์แบบดูอย่างเดียว"
+                  className="inline-flex items-center justify-center gap-1.5 w-10 h-10 md:w-auto md:h-auto md:px-3 md:py-2 text-xs sm:text-sm font-medium rounded-lg border border-slate-200 md:border-slate-300 dark:border-slate-800 md:dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Share2 className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                  <span className="hidden xl:inline">แชร์</span>
+                </button>
 
-            {/* Desktop Primary Actions */}
-            <button
-              type="button"
-              onClick={() => setImportModalOpen(true)}
-              title="วางลิงก์ Event เพื่อดึงชื่อและรูปกิจกรรมลงปฏิทิน"
-              className="hidden md:inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
-            >
-              <Link2 className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
-              <span className="hidden lg:inline">วางลิงก์ Event</span>
-            </button>
+                {/* Board Lock Toggle */}
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleUpdatePreferences({
+                      isBoardLocked: !preferences.isBoardLocked,
+                    })
+                  }
+                  title={
+                    preferences.isBoardLocked
+                      ? 'ปลดล็อกให้ลากย้ายวันได้'
+                      : 'ล็อกทั้งตารางไม่ให้เผลอลากย้าย'
+                  }
+                  aria-label={
+                    preferences.isBoardLocked ? 'ปลดล็อกตาราง' : 'ล็อกตาราง'
+                  }
+                  className={`inline-flex items-center justify-center gap-1.5 w-10 h-10 md:w-auto md:h-auto md:px-3 md:py-2 text-xs sm:text-sm font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+                    preferences.isBoardLocked
+                      ? 'bg-amber-50 border-amber-300 text-amber-800 dark:bg-amber-950/60 dark:border-amber-700 dark:text-amber-300'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 md:border-slate-300 dark:border-slate-800 md:dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {preferences.isBoardLocked ? (
+                    <>
+                      <Lock className="w-4 h-4 shrink-0" />
+                      <span className="hidden xl:inline">ล็อกตารางอยู่</span>
+                    </>
+                  ) : (
+                    <>
+                      <Unlock className="w-4 h-4 shrink-0" />
+                      <span className="hidden xl:inline">ล็อกการย้าย</span>
+                    </>
+                  )}
+                </button>
 
-            <button
-              type="button"
-              onClick={() => openCreateModal()}
-              className="hidden md:inline-flex items-center gap-1.5 px-3.5 lg:px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-blue-600"
-            >
-              <Plus className="w-4 h-4 shrink-0" />
-              <span>สร้างกิจกรรม</span>
-            </button>
+                {/* Desktop Primary Actions */}
+                <button
+                  type="button"
+                  onClick={() => setImportModalOpen(true)}
+                  title="วางลิงก์ Event เพื่อดึงชื่อและรูปกิจกรรมลงปฏิทิน"
+                  className="hidden md:inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Link2 className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                  <span className="hidden lg:inline">วางลิงก์ Event</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => openCreateModal()}
+                  className="hidden md:inline-flex items-center gap-1.5 px-3.5 lg:px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-blue-600"
+                >
+                  <Plus className="w-4 h-4 shrink-0" />
+                  <span>สร้างกิจกรรม</span>
+                </button>
+              </>
+            )}
           </div>
         </header>
 
@@ -958,26 +1059,32 @@ export default function App() {
         {/* Empty Central Cloud Quick Seed Banner */}
         {!cloudLoading && cloudEvents.length === 0 && (
           <div className="px-3 sm:px-6 py-2 bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700 dark:text-slate-300 shrink-0">
-            <span>เชื่อมต่อฐานข้อมูลคลาวด์กลางแล้ว (ยังไม่มีกิจกรรมในตาราง)</span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleSeedCloudSamples}
-                disabled={isSeedingSamples}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 font-medium whitespace-nowrap disabled:opacity-60"
-              >
-                <UploadCloud className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                <span>{isSeedingSamples ? 'กำลังสร้าง...' : 'เพิ่มตัวอย่างลงตาราง'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => openCreateModal()}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white font-semibold whitespace-nowrap"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>สร้างกิจกรรม</span>
-              </button>
-            </div>
+            <span>
+              {isReadOnly
+                ? 'ยังไม่มีกิจกรรมในตาราง (โหมดดูอย่างเดียว)'
+                : 'เชื่อมต่อฐานข้อมูลคลาวด์กลางแล้ว (ยังไม่มีกิจกรรมในตาราง)'}
+            </span>
+            {!isReadOnly && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleSeedCloudSamples}
+                  disabled={isSeedingSamples}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 font-medium whitespace-nowrap disabled:opacity-60"
+                >
+                  <UploadCloud className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                  <span>{isSeedingSamples ? 'กำลังสร้าง...' : 'เพิ่มตัวอย่างลงตาราง'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openCreateModal()}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white font-semibold whitespace-nowrap"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>สร้างกิจกรรม</span>
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -1029,6 +1136,7 @@ export default function App() {
               weekStartsOn={preferences.weekStartsOn}
               showHolidays={preferences.showHolidays}
               isBoardLocked={preferences.isBoardLocked}
+              readOnly={isReadOnly}
               events={filteredEvents}
               onSelectDate={(d) => setSelectedDate(d)}
               onCreateOnDate={(d) => openCreateModal(d)}
@@ -1044,6 +1152,7 @@ export default function App() {
               weekStartsOn={preferences.weekStartsOn}
               showHolidays={preferences.showHolidays}
               isBoardLocked={preferences.isBoardLocked}
+              readOnly={isReadOnly}
               events={filteredEvents}
               onCreateAtSlot={(d, start, end) => openCreateModal(d, start, end)}
               onSelectEvent={openSingleEventPopup}
@@ -1055,6 +1164,7 @@ export default function App() {
               currentDate={currentDate}
               useBuddhistEra={preferences.useBuddhistEra}
               showHolidays={preferences.showHolidays}
+              readOnly={isReadOnly}
               events={filteredEvents}
               searchQuery={searchQuery}
               onSelectEvent={openSingleEventPopup}
@@ -1065,21 +1175,23 @@ export default function App() {
         </main>
 
         {/* Mobile Floating Action Button (Create Event) */}
-        <button
-          type="button"
-          onClick={() => openCreateModal()}
-          aria-label="สร้างกิจกรรมใหม่"
-          className="md:hidden fixed right-4 bottom-[calc(4.25rem+env(safe-area-inset-bottom,0px))] z-20 w-12 h-12 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white shadow-lg shadow-blue-600/30 flex items-center justify-center transition-transform"
-        >
-          <Plus className="w-6 h-6" />
-        </button>
+        {!isReadOnly && (
+          <button
+            type="button"
+            onClick={() => openCreateModal()}
+            aria-label="สร้างกิจกรรมใหม่"
+            className="md:hidden fixed right-4 bottom-[calc(4.25rem+env(safe-area-inset-bottom,0px))] z-20 w-12 h-12 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white shadow-lg shadow-blue-600/30 flex items-center justify-center transition-transform"
+          >
+            <Plus className="w-6 h-6" />
+          </button>
+        )}
 
         {/* Mobile Bottom Tab Bar */}
         <nav
           aria-label="มุมมองปฏิทิน"
           className="md:hidden shrink-0 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md pb-safe z-20"
         >
-          <div className="grid grid-cols-5 h-13">
+          <div className={`grid ${isReadOnly ? 'grid-cols-4' : 'grid-cols-5'} h-13`}>
             {VIEW_TABS.map((tab) => {
               const Icon = tab.icon;
               const active = viewMode === tab.id;
@@ -1099,14 +1211,16 @@ export default function App() {
                 </button>
               );
             })}
-            <button
-              type="button"
-              onClick={() => setImportModalOpen(true)}
-              className="flex flex-col items-center justify-center gap-0.5 min-h-[44px] text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
-            >
-              <Link2 className="w-4.5 h-4.5 shrink-0 text-blue-600 dark:text-blue-400" />
-              <span className="text-[10px] leading-none">วางลิงก์</span>
-            </button>
+            {!isReadOnly && (
+              <button
+                type="button"
+                onClick={() => setImportModalOpen(true)}
+                className="flex flex-col items-center justify-center gap-0.5 min-h-[44px] text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+              >
+                <Link2 className="w-4.5 h-4.5 shrink-0 text-blue-600 dark:text-blue-400" />
+                <span className="text-[10px] leading-none">วางลิงก์</span>
+              </button>
+            )}
           </div>
         </nav>
       </div>
@@ -1120,6 +1234,7 @@ export default function App() {
         initialOpenCopy={popupState.initialOpenCopy}
         useBuddhistEra={preferences.useBuddhistEra}
         isBoardLocked={preferences.isBoardLocked}
+        readOnly={isReadOnly}
         onClose={() =>
           setPopupState((prev) => ({
             ...prev,
@@ -1135,9 +1250,15 @@ export default function App() {
         onDeleteEvent={handleDeleteEvent}
       />
 
+      {/* Share Read-Only Link Modal */}
+      <ShareLinkModal
+        isOpen={shareModalOpen && !isReadOnly}
+        onClose={() => setShareModalOpen(false)}
+      />
+
       {/* Import Event Link Modal */}
       <ImportLinkModal
-        isOpen={importModalOpen}
+        isOpen={importModalOpen && !isReadOnly}
         initialDate={selectedDate}
         onClose={() => setImportModalOpen(false)}
         onSave={async (data) => {
@@ -1157,6 +1278,7 @@ export default function App() {
         initialStartTime={modalInitialStartTime}
         initialEndTime={modalInitialEndTime}
         useBuddhistEra={preferences.useBuddhistEra}
+        readOnly={isReadOnly}
         onClose={() => setModalOpen(false)}
         onSave={handleSaveEvent}
         onDelete={handleDeleteEvent}

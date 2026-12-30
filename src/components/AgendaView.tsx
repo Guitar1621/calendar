@@ -14,11 +14,13 @@ import {
   toDateStr,
 } from '../utils/dateUtils';
 import { formatLinkLabel } from '../utils/urlUtils';
+import { ImageSlideshow } from './ImageSlideshow';
 
 interface AgendaViewProps {
   currentDate: Date;
   useBuddhistEra: boolean;
   showHolidays: boolean;
+  readOnly?: boolean;
   events: CalendarEvent[];
   searchQuery: string;
   onSelectEvent: (event: CalendarEvent) => void;
@@ -30,6 +32,7 @@ export function AgendaView({
   currentDate,
   useBuddhistEra,
   showHolidays,
+  readOnly = false,
   events,
   searchQuery,
   onSelectEvent,
@@ -111,14 +114,16 @@ export function AgendaView({
               ? 'ลองเปลี่ยนคำค้นหาหรือตรวจสอบตัวกรองปฏิทินในแถบด้านข้าง'
               : 'เริ่มต้นวางแผนเวลาของคุณด้วยการเพิ่มนัดหมายหรือกิจกรรมใหม่'}
           </p>
-          <button
-            type="button"
-            onClick={onCreateNew}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors"
-          >
-            <CalendarPlus className="w-4 h-4" />
-            <span>สร้างกิจกรรมแรก</span>
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={onCreateNew}
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors"
+            >
+              <CalendarPlus className="w-4 h-4" />
+              <span>สร้างกิจกรรมแรก</span>
+            </button>
+          )}
         </div>
       </div>
     );
@@ -240,16 +245,24 @@ export function AgendaView({
                       )}
 
                       {ev.images && ev.images.length > 0 && (
-                        <div className="pl-5 flex flex-wrap gap-2">
-                          {ev.images.map((img, i) => (
+                        <div className="pl-5">
+                          {ev.images.length > 1 ? (
+                            <ImageSlideshow
+                              images={ev.images}
+                              alt={ev.title}
+                              variant="agenda"
+                              autoPlay
+                              intervalMs={3500}
+                              staggerSeed={ev.id}
+                            />
+                          ) : (
                             <img
-                              key={i}
-                              src={img}
+                              src={ev.images[0]}
                               alt={ev.title}
                               referrerPolicy="no-referrer"
-                              className="w-16 h-12 object-cover rounded border border-slate-200 dark:border-slate-700"
+                              className="w-24 h-16 object-cover rounded-lg border border-slate-200 dark:border-slate-700"
                             />
-                          ))}
+                          )}
                         </div>
                       )}
                     </button>

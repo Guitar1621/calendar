@@ -38,6 +38,7 @@ import {
   normalizeSafeUrl,
   splitTextWithUrls,
 } from '../utils/urlUtils';
+import { ImageSlideshow } from './ImageSlideshow';
 
 interface EventDetailPopupProps {
   isOpen: boolean;
@@ -47,6 +48,7 @@ interface EventDetailPopupProps {
   initialOpenCopy?: boolean;
   useBuddhistEra: boolean;
   isBoardLocked: boolean;
+  readOnly?: boolean;
   onClose: () => void;
   onEditEvent: (event: CalendarEvent) => void;
   onCreateOnDate: (dateStr: string) => void;
@@ -73,6 +75,7 @@ export function EventDetailPopup({
   initialOpenCopy = false,
   useBuddhistEra,
   isBoardLocked,
+  readOnly = false,
   onClose,
   onEditEvent,
   onCreateOnDate,
@@ -82,6 +85,7 @@ export function EventDetailPopup({
   onDeleteEvent,
 }: EventDetailPopupProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const lightboxTouchStartXRef = useRef<number | null>(null);
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const [noteInput, setNoteInput] = useState('');
   const [isSavingQuick, setIsSavingQuick] = useState(false);
@@ -122,7 +126,7 @@ export function EventDetailPopup({
   const images = activeEvent.images || [];
   const links = activeEvent.links || [];
   const isEventLocked = Boolean(activeEvent.isLocked);
-  const isMoveBlocked = isBoardLocked || isEventLocked;
+  const isMoveBlocked = readOnly || isBoardLocked || isEventLocked;
   const locationUrl = activeEvent.location ? normalizeSafeUrl(activeEvent.location) : null;
 
   const handleToggleEventLock = async () => {
@@ -328,15 +332,17 @@ export function EventDetailPopup({
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
-            <button
-              type="button"
-              onClick={() => onCreateOnDate(dateStr)}
-              title="เพิ่มกิจกรรมในวันนี้"
-              className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 rounded-lg transition-colors"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>เพิ่ม</span>
-            </button>
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={() => onCreateOnDate(dateStr)}
+                title="เพิ่มกิจกรรมในวันนี้"
+                className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 rounded-lg transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>เพิ่ม</span>
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 tabular-nums">
@@ -419,7 +425,7 @@ export function EventDetailPopup({
                       )}
                     </span>
                   ) : null}
-                  {isMoveBlocked && (
+                  {isMoveBlocked && !readOnly && (
                     <span className="text-amber-700 dark:text-amber-400 font-medium ml-1.5">
                       · {isEventLocked ? 'ล็อกไม่ให้ย้าย' : 'ตารางถูกล็อก'}
                     </span>
@@ -428,6 +434,7 @@ export function EventDetailPopup({
               </div>
             </div>
 
+            {!readOnly && (
             <div className="flex items-center gap-0.5 shrink-0">
               <button
                 type="button"
@@ -508,9 +515,10 @@ export function EventDetailPopup({
                 <Trash2 className="w-4 h-4" />
               </button>
             </div>
+            )}
           </div>
 
-          {showCopyDate && (
+          {!readOnly && showCopyDate && (
             <div className="p-3 rounded-xl bg-emerald-50/75 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 space-y-2.5">
               <div className="text-xs font-semibold text-emerald-900 dark:text-emerald-200">
                 คัดลอกรูป สี และรายการไปวันที่ต้องการ
@@ -560,7 +568,7 @@ export function EventDetailPopup({
             </div>
           )}
 
-          {showMoveDate && !isMoveBlocked && (
+          {!readOnly && showMoveDate && !isMoveBlocked && (
             <div className="p-3 rounded-xl bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 space-y-2">
               <div className="text-xs font-semibold text-blue-900 dark:text-blue-200">
                 เลือกวันที่ต้องการย้ายไป
@@ -584,7 +592,7 @@ export function EventDetailPopup({
             </div>
           )}
 
-          {confirmDelete && (
+          {!readOnly && confirmDelete && (
             <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 flex items-center justify-between gap-2">
               <span className="text-xs font-medium text-rose-800 dark:text-rose-200">
                 ยืนยันลบกิจกรรมนี้หรือไม่?
@@ -631,7 +639,9 @@ export function EventDetailPopup({
               </div>
             ) : links.length === 0 && images.length === 0 ? (
               <p className="text-xs text-slate-400 dark:text-slate-500">
-                วางลิงก์ เพิ่มรูป หรือพิมพ์ข้อความด้านล่างได้เลย
+                {readOnly
+                  ? 'ไม่มีรายละเอียดเพิ่มเติม'
+                  : 'วางลิงก์ เพิ่มรูป หรือพิมพ์ข้อความด้านล่างได้เลย'}
               </p>
             ) : null}
 
@@ -653,38 +663,53 @@ export function EventDetailPopup({
                       <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                       <span className="truncate">{formatLinkLabel(url)}</span>
                     </a>
-                    <button
-                      type="button"
-                      disabled={isSavingQuick}
-                      onClick={() => handleRemoveLinkFromEvent(idx)}
-                      aria-label="ลบลิงก์"
-                      className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 w-7 h-7 sm:w-5 sm:h-5 flex items-center justify-center rounded text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-opacity shrink-0"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
+                    {!readOnly && (
+                      <button
+                        type="button"
+                        disabled={isSavingQuick}
+                        onClick={() => handleRemoveLinkFromEvent(idx)}
+                        aria-label="ลบลิงก์"
+                        className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 w-7 h-7 sm:w-5 sm:h-5 flex items-center justify-center rounded text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-opacity shrink-0"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>
             )}
 
-            {/* Attached Images Thumbnails Grid */}
+            {/* Attached Images: Carousel Slider when > 1 image */}
             {images.length > 0 && (
-              <div className="flex flex-wrap gap-2.5">
-                {images.map((src, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => setLightboxIndex(idx)}
-                    className="group relative w-24 h-24 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 hover:ring-2 hover:ring-blue-600 transition-all focus-visible:outline-2 focus-visible:outline-blue-600"
-                  >
-                    <img
-                      src={src}
-                      alt={`${activeEvent.title} รูปที่ ${idx + 1}`}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
-                    />
-                  </button>
-                ))}
+              <div className="space-y-2">
+                <ImageSlideshow
+                  images={images}
+                  alt={activeEvent.title}
+                  variant="detail"
+                  autoPlay={images.length > 1}
+                  intervalMs={4000}
+                  staggerSeed={activeEvent.id}
+                  onSlideClick={(idx) => setLightboxIndex(idx)}
+                />
+                {images.length > 1 && (
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                    {images.map((src, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setLightboxIndex(idx)}
+                        className="relative w-12 h-12 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 shrink-0 hover:ring-2 hover:ring-blue-600 transition-all"
+                      >
+                        <img
+                          src={src}
+                          alt={`${activeEvent.title} รูปที่ ${idx + 1}`}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -696,7 +721,8 @@ export function EventDetailPopup({
           )}
         </div>
 
-        {/* Bottom Quick Append Bar */}
+        {/* Bottom Quick Append Bar (hidden in read-only mode) */}
+        {!readOnly && (
         <form
           onSubmit={handleAppendNote}
           className="border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 px-4 py-3 space-y-2 shrink-0"
@@ -804,12 +830,32 @@ export function EventDetailPopup({
             </button>
           </div>
         </form>
+        )}
       </div>
 
       {/* Lightbox Image Viewer */}
       {lightboxIndex !== null && images[lightboxIndex] && (
         <div
           className="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 p-4"
+          onTouchStart={(e) => {
+            if (images.length <= 1) return;
+            lightboxTouchStartXRef.current = e.touches[0]?.clientX ?? null;
+          }}
+          onTouchEnd={(e) => {
+            if (images.length <= 1 || lightboxTouchStartXRef.current === null) return;
+            const endX = e.changedTouches[0]?.clientX ?? lightboxTouchStartXRef.current;
+            const delta = endX - lightboxTouchStartXRef.current;
+            lightboxTouchStartXRef.current = null;
+            if (Math.abs(delta) > 40) {
+              setLightboxIndex((prev) =>
+                prev === null
+                  ? 0
+                  : delta < 0
+                    ? (prev + 1) % images.length
+                    : (prev - 1 + images.length) % images.length
+              );
+            }
+          }}
           onClick={(e) => {
             e.stopPropagation();
             setLightboxIndex(null);
@@ -852,19 +898,24 @@ export function EventDetailPopup({
           />
 
           {images.length > 1 && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setLightboxIndex((prev) =>
-                  prev === null ? 0 : (prev + 1) % images.length
-                );
-              }}
-              aria-label="ภาพถัดไป"
-              className="absolute right-4 w-10 h-10 flex items-center justify-center rounded-lg bg-white/15 text-white hover:bg-white/25"
-            >
-              <ChevronRight className="w-5 h-5" />
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setLightboxIndex((prev) =>
+                    prev === null ? 0 : (prev + 1) % images.length
+                  );
+                }}
+                aria-label="ภาพถัดไป"
+                className="absolute right-4 w-10 h-10 flex items-center justify-center rounded-lg bg-white/15 text-white hover:bg-white/25"
+              >
+                <ChevronRight className="w-5 h-5" />
+              </button>
+              <div className="absolute bottom-5 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/60 text-white text-xs font-semibold tabular-nums">
+                {lightboxIndex + 1} / {images.length}
+              </div>
+            </>
           )}
         </div>
       )}

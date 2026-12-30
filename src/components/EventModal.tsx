@@ -43,6 +43,7 @@ interface EventModalProps {
   initialStartTime: string;
   initialEndTime: string;
   useBuddhistEra: boolean;
+  readOnly?: boolean;
   onClose: () => void;
   onSave: (
     data: Omit<CalendarEvent, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>,
@@ -60,6 +61,7 @@ export function EventModal({
   initialStartTime,
   initialEndTime,
   useBuddhistEra,
+  readOnly = false,
   onClose,
   onSave,
   onDelete,
@@ -189,13 +191,15 @@ export function EventModal({
             >
               ปิด
             </button>
-            <button
-              type="button"
-              onClick={() => onCreateOnHoliday(selectedHoliday.date)}
-              className="px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors"
-            >
-              + สร้างกิจกรรมในวันนี้
-            </button>
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={() => onCreateOnHoliday(selectedHoliday.date)}
+                className="px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors"
+              >
+                + สร้างกิจกรรมในวันนี้
+              </button>
+            )}
           </div>
         </div>
       </div>

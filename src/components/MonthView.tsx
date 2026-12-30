@@ -13,6 +13,7 @@ import {
   isDateInRange,
   toDateStr,
 } from '../utils/dateUtils';
+import { ImageSlideshow } from './ImageSlideshow';
 
 interface MonthViewProps {
   currentDate: Date;
@@ -20,6 +21,7 @@ interface MonthViewProps {
   weekStartsOn: 0 | 1;
   showHolidays: boolean;
   isBoardLocked: boolean;
+  readOnly?: boolean;
   events: CalendarEvent[];
   onSelectDate: (dateStr: string) => void;
   onCreateOnDate: (dateStr: string) => void;
@@ -35,6 +37,7 @@ export function MonthView({
   weekStartsOn,
   showHolidays,
   isBoardLocked,
+  readOnly = false,
   events,
   onSelectDate,
   onCreateOnDate,
@@ -63,8 +66,10 @@ export function MonthView({
       });
   };
 
+  const effectiveLocked = readOnly || isBoardLocked;
+
   const handleDragStart = (e: DragEvent<HTMLButtonElement>, ev: CalendarEvent) => {
-    if (isBoardLocked || ev.isLocked) {
+    if (effectiveLocked || ev.isLocked) {
       e.preventDefault();
       return;
     }
@@ -80,7 +85,7 @@ export function MonthView({
   };
 
   const handleDragOverCell = (e: DragEvent<HTMLDivElement>, dateStr: string) => {
-    if (isBoardLocked) return;
+    if (effectiveLocked) return;
     if (!draggedEventId && !e.dataTransfer.types.includes('text/plain')) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
@@ -92,7 +97,7 @@ export function MonthView({
   const handleDropCell = (e: DragEvent<HTMLDivElement>, targetDateStr: string) => {
     e.preventDefault();
     e.stopPropagation();
-    if (isBoardLocked) {
+    if (effectiveLocked) {
       handleDragEnd();
       return;
     }
@@ -161,7 +166,7 @@ export function MonthView({
               onClick={() => {
                 onSelectDate(dateStr);
                 if (dayEvents.length === 0) {
-                  onCreateOnDate(dateStr);
+                  if (!readOnly) onCreateOnDate(dateStr);
                 } else {
                   onOpenEventPopup(dateStr, dayEvents, 0);
                 }
@@ -224,33 +229,35 @@ export function MonthView({
                   );
                 })()}
 
-                <div className="hidden sm:flex items-center gap-0.5 absolute top-1 right-1 z-10 px-0.5 rounded-md bg-white/95 dark:bg-slate-950/95 backdrop-blur-xs shadow-xs opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-                  {dayEvents.length > 0 && onCopyDate && (
+                {!readOnly && (
+                  <div className="hidden sm:flex items-center gap-0.5 absolute top-1 right-1 z-10 px-0.5 rounded-md bg-white/95 dark:bg-slate-950/95 backdrop-blur-xs shadow-xs opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                    {dayEvents.length > 0 && onCopyDate && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onCopyDate(dateStr, dayEvents);
+                        }}
+                        title={`คัดลอกรายการวันที่ ${dateStr} ไปวันอื่น`}
+                        aria-label={`คัดลอกรายการวันที่ ${dateStr}`}
+                        className="w-6 h-6 flex items-center justify-center rounded text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:text-emerald-400 dark:hover:bg-slate-800 transition-colors"
+                      >
+                        <Copy className="w-3 h-3" />
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        onCopyDate(dateStr, dayEvents);
+                        onCreateOnDate(dateStr);
                       }}
-                      title={`คัดลอกรายการวันที่ ${dateStr} ไปวันอื่น`}
-                      aria-label={`คัดลอกรายการวันที่ ${dateStr}`}
-                      className="w-6 h-6 flex items-center justify-center rounded text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:text-emerald-400 dark:hover:bg-slate-800 transition-colors"
+                      aria-label={`เพิ่มกิจกรรมวันที่ ${dateStr}`}
+                      className="w-6 h-6 flex items-center justify-center rounded text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:text-blue-400 dark:hover:bg-slate-800 transition-colors"
                     >
-                      <Copy className="w-3 h-3" />
+                      <Plus className="w-3.5 h-3.5" />
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onCreateOnDate(dateStr);
-                    }}
-                    aria-label={`เพิ่มกิจกรรมวันที่ ${dateStr}`}
-                    className="w-6 h-6 flex items-center justify-center rounded text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:text-blue-400 dark:hover:bg-slate-800 transition-colors"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+                  </div>
+                )}
               </div>
 
               {/* Event Color Blocks + Activity Images (compact without images when > 2 items) */}
@@ -270,7 +277,7 @@ export function MonthView({
                       const imgCount = ev.images?.length || 0;
                       const linkCount = ev.links?.length || 0;
                       const isLocked = Boolean(ev.isLocked);
-                      const canDrag = !isBoardLocked && !isLocked;
+                      const canDrag = !effectiveLocked && !isLocked;
                       const isDraggingThis = draggedEventId === ev.id;
                       const blockStyle = !inCurrentMonth
                         ? 'bg-slate-200/80 text-slate-600 dark:bg-slate-800/80 dark:text-slate-400'
@@ -295,11 +302,13 @@ export function MonthView({
                             `${ev.title} (${
                               ev.allDay ? 'ตลอดวัน' : `${ev.startTime}–${ev.endTime}`
                             }) — ` +
-                            (isBoardLocked
-                              ? 'ตารางถูกล็อกอยู่ — คลิกเพื่อดูรายละเอียด'
-                              : isLocked
-                                ? 'รายการนี้ถูกล็อกไม่ให้ย้าย — คลิกเพื่อดูรายละเอียด'
-                                : 'คลิกเพื่อดูรายละเอียด หรือลากเพื่อย้ายวัน')
+                            (readOnly
+                              ? 'คลิกเพื่อดูรายละเอียด'
+                              : isBoardLocked
+                                ? 'ตารางถูกล็อกอยู่ — คลิกเพื่อดูรายละเอียด'
+                                : isLocked
+                                  ? 'รายการนี้ถูกล็อกไม่ให้ย้าย — คลิกเพื่อดูรายละเอียด'
+                                  : 'คลิกเพื่อดูรายละเอียด หรือลากเพื่อย้ายวัน')
                           }
                           className={`group/ev relative w-full min-w-0 rounded overflow-hidden transition-all hover:brightness-95 ${
                             canDrag ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
@@ -316,7 +325,7 @@ export function MonthView({
                               <div
                                 className={`relative w-full shrink-0 px-1 sm:px-1.5 py-0.5 text-[10px] sm:text-[11px] font-bold flex items-center justify-center gap-0.5 sm:gap-1 ${blockStyle}`}
                               >
-                                {isLocked && (
+                                {isLocked && !readOnly && (
                                   <span
                                     aria-label="ล็อกอยู่"
                                     className="pointer-events-none opacity-0 group-hover/ev:opacity-100 group-focus-visible/ev:opacity-100 transition-opacity absolute left-1 top-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded flex items-center justify-center bg-black/65 text-white shadow-xs"
@@ -332,17 +341,22 @@ export function MonthView({
                               <div
                                 className={`relative w-full ${mobileImgHeightClass} sm:flex-1 sm:min-h-0 overflow-hidden`}
                               >
-                                <img
-                                  src={ev.images[0]}
-                                  alt={ev.title}
-                                  referrerPolicy="no-referrer"
-                                  className="w-full h-full object-cover"
-                                />
-                                {imgCount > 1 && (
-                                  <span className="absolute bottom-0.5 right-1 px-1 rounded bg-black/70 text-[9px] font-semibold text-white tabular-nums inline-flex items-center gap-0.5">
-                                    <ImageIcon className="w-2.5 h-2.5" />
-                                    {imgCount}
-                                  </span>
+                                {imgCount > 1 ? (
+                                  <ImageSlideshow
+                                    images={ev.images}
+                                    alt={ev.title}
+                                    variant="card"
+                                    autoPlay
+                                    intervalMs={3500}
+                                    staggerSeed={ev.id}
+                                  />
+                                ) : (
+                                  <img
+                                    src={ev.images[0]}
+                                    alt={ev.title}
+                                    referrerPolicy="no-referrer"
+                                    className="w-full h-full object-cover"
+                                  />
                                 )}
                               </div>
                             </>
