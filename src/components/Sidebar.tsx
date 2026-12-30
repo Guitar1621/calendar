@@ -218,7 +218,7 @@ export function Sidebar({
         {/* Game Color Tags */}
         <div className="border-t border-slate-200 dark:border-slate-800 pt-5">
           <h2 className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-3">
-            แท็กตามสีกิจกรรม
+            game
           </h2>
           <div className="space-y-1.5">
             {GAME_TAG_COLORS.map((colorId) => {
